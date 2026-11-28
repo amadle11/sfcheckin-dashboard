@@ -37,7 +37,7 @@ export const MENUS: Menu[] = [
     blurb: "Active members, joins vs cancels, net impact and demographics from ABC. Replaces SF Member Trends and Net Impact Member Analysis.",
   },
   {
-    key: "group-fitness", label: "Group Fitness", href: "/area/group-fitness", section: "Reporting", phase: 3,
+    key: "group-fitness", label: "Group Fitness", href: "/group-fitness", section: "Reporting",
     blurb: "Attendance by class, instructor and week from Group Fitness Numbers and the CrossFit/HYROX and Yoga sign-ins.",
   },
   {

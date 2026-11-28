@@ -21,7 +21,7 @@ ADMIN_EMAIL=${INPUT:-$ADMIN_EMAIL}
 
 say "1/5  Turning on Cloud Run, Firestore, Secret Manager and build services (1-2 min)"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-  firestore.googleapis.com secretmanager.googleapis.com
+  firestore.googleapis.com secretmanager.googleapis.com sheets.googleapis.com
 
 say "2/5  Firestore database for people and projects"
 if ! gcloud firestore databases describe --database="(default)" >/dev/null 2>&1; then
