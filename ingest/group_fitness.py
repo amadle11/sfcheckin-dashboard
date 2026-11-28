@@ -220,13 +220,41 @@ def load_events(client, start, end):
     print(f"ABC events: {total} loaded for {start} to {end}. Booking statuses seen: {dict(all_statuses)}")
 
 
+def probe_events():
+    """Try date-range formats for /calendars/events and print counts only."""
+    from abc_to_bigquery import abc_get
+    today = datetime.now(CLUB_TZ).date()
+    d = today - timedelta(days=2)
+    variants = {
+        "date,date same day": f"{d},{d}",
+        "date,date next day": f"{d},{d + timedelta(days=1)}",
+        "timestamps": f"{d} 00:00:00.000000,{d} 23:59:59.999999",
+        "week": f"{d - timedelta(days=7)},{d}",
+    }
+    for label, value in variants.items():
+        try:
+            data = abc_get("/calendars/events", {"eventDateRange": value, "page": 1, "size": 50})
+            ev = data.get("events") or []
+            stamps = sorted({(e.get("eventTimestamp") or "")[:10] for e in ev})
+            print(f"{label}: status.count={data.get('status', {}).get('count')} events={len(ev)} dates={stamps[:5]} cats={sorted({str(e.get('category')) for e in ev})}")
+        except Exception as err:  # error text has no member data
+            print(f"{label}: {str(err)[:200]}")
+    data = abc_get("/calendars/events", {"page": 1, "size": 50})
+    ev = data.get("events") or []
+    print(f"no range: events={len(ev)} dates={sorted({(e.get('eventTimestamp') or '')[:10] for e in ev})[:3]}..{sorted({(e.get('eventTimestamp') or '')[:10] for e in ev})[-3:]}")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--sheet", action="store_true", help="load the Group Fitness Numbers sheet")
     p.add_argument("--events", action="store_true", help="load ABC calendar events")
     p.add_argument("--start", type=date.fromisoformat)
     p.add_argument("--end", type=date.fromisoformat)
+    p.add_argument("--probe", action="store_true", help="print event counts for a few date formats")
     args = p.parse_args()
+    if args.probe:
+        probe_events()
+        return 0
     both = not (args.sheet or args.events)
     client = bq_client()
     today = datetime.now(CLUB_TZ).date()
