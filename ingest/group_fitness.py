@@ -174,7 +174,8 @@ ATTENDED = {"attended", "completed", "checkedin", "checked in", "present", "show
 
 
 def fetch_events(day):
-    events = fetch_pages("/calendars/events", "events", {"eventDateRange": f"{day},{day}"})
+    # ABC treats the end date as midnight, so a single day is "day,next day".
+    events = fetch_pages("/calendars/events", "events", {"eventDateRange": f"{day},{day + timedelta(days=1)}"})
     loaded_at = datetime.now(timezone.utc).isoformat()
     rows, statuses = [], Counter()
     for e in events:
