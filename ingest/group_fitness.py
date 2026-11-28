@@ -34,6 +34,16 @@ from abc_to_bigquery import CLUB_TZ, DATASET, PROJECT, bq_client, fetch_pages  #
 # Access to the sheet is controlled by Drive sharing, not by knowing its id.
 SHEET_ID = os.environ.get("GF_SHEET_ID", "1F9j3DXfs9YgpeTURiRcT1bX-6TqX-yg0pRvQ_IYT5Yc")
 SHEET_RANGE = "'2025 CLASS INPUT'!B:O"
+# Group Fitness Summary holds instructor pay rates (tab "Rates").
+SUMMARY_SHEET_ID = os.environ.get("GF_SUMMARY_SHEET_ID", "1kfx78AeFCT16-S1H_P_mPCG-iHOoliurmgxKueQB-PU")
+RATES_RANGE = "'Rates'!A:C"
+RATES_TABLE = f"{PROJECT}.{DATASET}.gf_instructor_rates"
+RATES_SCHEMA = [
+    bigquery.SchemaField("instructor_formal", "STRING"),  # e.g. "Aymar, Pablo"
+    bigquery.SchemaField("rate_per_class", "NUMERIC"),
+    bigquery.SchemaField("bonus_per_attendee", "NUMERIC"),
+    bigquery.SchemaField("loaded_at", "TIMESTAMP"),
+]
 
 CLASSES_TABLE = f"{PROJECT}.{DATASET}.group_fitness_classes"
 EVENTS_TABLE = f"{PROJECT}.{DATASET}.abc_class_events"
@@ -46,6 +56,7 @@ CLASSES_SCHEMA = [
     bigquery.SchemaField("area", "STRING"),  # STUDIO, BOXING, CROSSFIT, YOGA
     bigquery.SchemaField("instructor", "STRING"),  # who taught it (the sub if there was one)
     bigquery.SchemaField("scheduled_instructor", "STRING"),
+    bigquery.SchemaField("instructor_formal", "STRING"),  # ABC-style "Last, First" of who taught it, matches Rates
     bigquery.SchemaField("was_sub", "BOOL"),
     bigquery.SchemaField("cancelled", "BOOL"),
     bigquery.SchemaField("attendees", "INT64"),  # null = not entered yet
@@ -99,13 +110,13 @@ def _text(v):
     return s or None
 
 
-def fetch_sheet():
+def fetch_sheet(sheet_id=SHEET_ID, rng=SHEET_RANGE, label="Group Fitness Numbers"):
     info = json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"])
     creds = service_account.Credentials.from_service_account_info(
         info, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
     session = AuthorizedSession(creds)
     resp = session.get(
-        f"https://sheets.googleapis.com/v4/spreadsheets/{SHEET_ID}/values/{SHEET_RANGE}",
+        f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/{rng}",
         params={"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "SERIAL_NUMBER"},
         timeout=120,
     )
@@ -113,7 +124,7 @@ def fetch_sheet():
         sys.exit("Google Sheets API is off for this project. Turn it on: "
                  "gcloud services enable sheets.googleapis.com --project sigfit")
     if resp.status_code in (403, 404):
-        sys.exit(f"Can't open the Group Fitness Numbers sheet. Share it (Viewer) with {info.get('client_email')}.")
+        sys.exit(f"Can't open the {label} sheet. Share it (Viewer) with {info.get('client_email')}.")
     resp.raise_for_status()
     return resp.json().get("values", [])
 
@@ -121,12 +132,22 @@ def fetch_sheet():
 def sheet_rows(values):
     """Columns B:O of '2025 CLASS INPUT' -> one row per class."""
     loaded_at = datetime.now(timezone.utc).isoformat()
+    # Subs are typed as display names ("JOEY KLINEBURGER"); find each one's formal name
+    # ("Klineburger III, Joseph F") from the rows where they're the scheduled instructor.
+    pairs = Counter()
+    for r in values:
+        r = list(r) + [None] * (14 - len(r))
+        if _text(r[4]) and _text(r[5]):
+            pairs[(_text(r[4]).upper(), _text(r[5]))] += 1
+    formal_of = {}
+    for (display, formal), _ in pairs.most_common():
+        formal_of.setdefault(display, formal)
     rows = []
     for r in values:
         r = list(r) + [None] * (14 - len(r))
         # B day, C date, D time, E class, F instructor, G instructor (ABC name),
         # H cancelled?, I instructor switch, J attendees, K id, L automated, O area
-        day, d, t, name, instr, _, cancelled, switch, attendees = r[0:9]
+        day, d, t, name, instr, instr_formal, cancelled, switch, attendees = r[0:9]
         automated, area = r[10], r[13]
         class_date = _sheet_date(d)
         if not class_date or not _text(name):
@@ -143,6 +164,7 @@ def sheet_rows(values):
             "area": _text(area),
             "instructor": sub or _text(instr),
             "scheduled_instructor": _text(instr),
+            "instructor_formal": formal_of.get(sub.upper(), sub) if sub else _text(instr_formal),
             "was_sub": bool(sub),
             "cancelled": cancelled is True or str(cancelled).upper() == "TRUE",
             "attendees": int(count) if count is not None else None,
@@ -158,6 +180,25 @@ def load_sheet(client):
     client.load_table_from_json(rows, CLASSES_TABLE, job_config=job_config).result()
     entered = sum(1 for r in rows if r["attendees"] is not None)
     print(f"Group fitness sheet: {len(rows)} classes loaded ({entered} with attendance entered).")
+
+
+def load_rates(client):
+    loaded_at = datetime.now(timezone.utc).isoformat()
+    rows = []
+    for r in fetch_sheet(SUMMARY_SHEET_ID, RATES_RANGE, "Group Fitness Summary"):
+        r = list(r) + [None] * (3 - len(r))
+        name, rate, bonus = _text(r[0]), r[1], r[2]
+        if not name or not isinstance(rate, (int, float)):
+            continue
+        rows.append({
+            "instructor_formal": name,
+            "rate_per_class": round(float(rate), 2),
+            "bonus_per_attendee": round(float(bonus), 2) if isinstance(bonus, (int, float)) else None,
+            "loaded_at": loaded_at,
+        })
+    job_config = bigquery.LoadJobConfig(schema=RATES_SCHEMA, write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE)
+    client.load_table_from_json(rows, RATES_TABLE, job_config=job_config).result()
+    print(f"Instructor rates: {len(rows)} loaded.")
 
 
 # --------------------------------------------------
@@ -266,6 +307,10 @@ def main():
         except SystemExit as e:
             print(f"Group fitness sheet skipped: {e}")
             failed = True
+        try:
+            load_rates(client)
+        except SystemExit as e:
+            print(f"Instructor rates skipped: {e}")
     if args.events or both:
         load_events(client, args.start or today - timedelta(days=1), args.end or today)
     return 1 if failed and args.sheet else 0
