@@ -2,6 +2,7 @@ import "server-only";
 import { promises as fs } from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
+import { Firestore } from "@google-cloud/firestore";
 import type { AppUser, Item } from "./types";
 import { SEED_ITEMS } from "./seed";
 
@@ -76,14 +77,16 @@ class FileStore implements Store {
 // ----------------------------------------------------------- firestore store
 
 class FirestoreStore implements Store {
-  // Loaded lazily so local development never needs Google credentials.
-  private dbPromise = import("@google-cloud/firestore").then(
-    ({ Firestore }) =>
-      new Firestore({
+  // Created on first use, so local development (STORE=file) never needs Google credentials.
+  // A static import: a dynamic import() of this CommonJS package hides Firestore under .default.
+  private db?: Firestore;
+  private dbPromise = Promise.resolve().then(
+    () =>
+      (this.db ??= new Firestore({
         projectId: process.env.FIRESTORE_PROJECT || process.env.BQ_PROJECT || "sigfit",
         databaseId: process.env.FIRESTORE_DATABASE || "(default)",
         ignoreUndefinedProperties: true,
-      }),
+      })),
   );
 
   private async col(name: "users" | "items") {
