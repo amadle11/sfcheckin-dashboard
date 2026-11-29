@@ -74,7 +74,7 @@ gcloud run deploy "$SERVICE" --source web --region "$REGION" --quiet \
   --update-env-vars "STORE=firestore,BQ_PROJECT=$PROJECT,AUTH_TRUST_HOST=true,ADMIN_EMAILS=$ADMIN_EMAIL,AUTH_GOOGLE_ID=${EXISTING_ID:-not-set-yet}" \
   --update-secrets "AUTH_SECRET=auth-secret:latest,AUTH_GOOGLE_SECRET=google-client-secret:latest"
 URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
-gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_URL=$URL" --quiet >/dev/null
+gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_URL=$URL,AUTH_URL=$URL" --quiet >/dev/null
 
 if [ -n "$EXISTING_ID" ] && [ "$EXISTING_ID" != "not-set-yet" ]; then
   say "Done. The app is updated: $URL"
