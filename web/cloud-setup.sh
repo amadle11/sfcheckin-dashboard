@@ -40,6 +40,11 @@ for ROLE in roles/bigquery.jobUser roles/bigquery.dataViewer roles/datastore.use
     --condition=None >/dev/null
 done
 echo "Can read BigQuery and use Firestore."
+# Newer projects build with the default compute account, which needs this role to deploy from source.
+PN=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$PN-compute@developer.gserviceaccount.com" \
+  --role=roles/run.builder --condition=None >/dev/null
+echo "Build account can build and deploy."
 
 secret() { # name value
   if gcloud secrets describe "$1" >/dev/null 2>&1; then
