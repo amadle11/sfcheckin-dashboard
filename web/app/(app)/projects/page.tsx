@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/access";
+import { requireMenu } from "@/lib/access";
 import { store } from "@/lib/store";
 import { byPriority, canEdit, canView, isOpen, isOwner } from "@/lib/projects";
 import { menuByKey } from "@/lib/menus";
@@ -12,7 +12,7 @@ export const metadata = { title: "Projects & Tasks · Sig Fit Reporting" };
 type View = "mine" | "team" | "all";
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ view?: string; denied?: string }> }) {
-  const user = await requireUser();
+  const user = await requireMenu("projects");
   const { view: v, denied } = await searchParams;
   const view: View = v === "team" || v === "all" ? v : "mine";
   const all = (await (await store()).listItems()).filter((i) => canView(user, i)).sort(byPriority);

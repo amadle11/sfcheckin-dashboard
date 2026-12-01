@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/access";
+import { requireMenu } from "@/lib/access";
 import { store } from "@/lib/store";
 import { canView, fmtDate } from "@/lib/projects";
 
 export const metadata = { title: "Completed · Sig Fit Reporting" };
 
 export default async function CompletedPage() {
-  const user = await requireUser();
+  const user = await requireMenu("completed");
   const done = (await (await store()).listItems())
     .filter((i) => canView(user, i) && i.type === "project" && i.status === "done")
     .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));

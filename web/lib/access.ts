@@ -57,6 +57,8 @@ export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
 
 export function canSee(user: AppUser, menu: Menu): boolean {
   if (menu.adminOnly) return user.role === "admin";
+  // Floor staff only get the staff time-off calendar.
+  if (user.role === "floor") return menu.key === "time-off";
   if (menu.open) return true;
   if (user.role === "admin" || user.role === "executive") return true;
   return user.menus.includes(menu.key);
@@ -76,6 +78,6 @@ export async function requireUser(): Promise<AppUser> {
 export async function requireMenu(key: MenuKey): Promise<AppUser> {
   const user = await requireUser();
   const menu = MENUS.find((m) => m.key === key)!;
-  if (!canSee(user, menu)) redirect("/projects?denied=" + key);
+  if (!canSee(user, menu)) redirect(user.role === "floor" ? "/time-off" : "/projects?denied=" + key);
   return user;
 }

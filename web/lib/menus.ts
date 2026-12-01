@@ -12,15 +12,17 @@ export type MenuKey =
   | "sales"
   | "billing"
   | "juice-bar"
-  | "staff"
+  | "time-off"
+  | "time-off-manage"
   | "sources"
-  | "admin";
+  | "admin"
+  | "settings";
 
 export interface Menu {
   key: MenuKey;
   label: string;
   href: string;
-  section: "Work" | "Reporting" | "Settings";
+  section: "Work" | "Staff" | "Reporting" | "Settings";
   open?: boolean; // everyone sees it
   adminOnly?: boolean;
   phase?: number; // planned build phase when the page isn't built yet
@@ -30,6 +32,14 @@ export interface Menu {
 export const MENUS: Menu[] = [
   { key: "projects", label: "Projects & Tasks", href: "/projects", section: "Work", open: true },
   { key: "completed", label: "Completed", href: "/completed", section: "Work", open: true },
+  {
+    key: "time-off", label: "Time Off", href: "/time-off", section: "Staff", open: true,
+    blurb: "The staff calendar: which days are already taken, holidays, and your own requests.",
+  },
+  {
+    key: "time-off-manage", label: "Time Off Manager", href: "/time-off/manage", section: "Staff",
+    blurb: "Approve requests and see who is out, with names. Replaces INTERNAL SF Floor Staff Time-Off.",
+  },
   { key: "executive", label: "Executive Summary", href: "/", section: "Reporting" },
   { key: "checkin", label: "Check-In", href: "/checkin", section: "Reporting" },
   {
@@ -56,12 +66,9 @@ export const MENUS: Menu[] = [
     key: "juice-bar", label: "Juice Bar", href: "/area/juice-bar", section: "Reporting", phase: 6,
     blurb: "Daily sales, Fuel Chef cost and meal inventory, for margin by week.",
   },
-  {
-    key: "staff", label: "Staff", href: "/area/staff", section: "Reporting", phase: 6,
-    blurb: "Who is out this week, from the time-off calendar and form.",
-  },
   { key: "sources", label: "Sources", href: "/sources", section: "Settings" },
   { key: "admin", label: "Admin", href: "/admin", section: "Settings", adminOnly: true },
+  { key: "settings", label: "App Settings", href: "/settings", section: "Settings", adminOnly: true },
 ];
 
 /** Menus that can be ticked per person on the Admin page. */

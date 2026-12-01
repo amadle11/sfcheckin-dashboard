@@ -1,4 +1,4 @@
-export type Role = "admin" | "executive" | "manager" | "staff";
+export type Role = "admin" | "executive" | "manager" | "staff" | "floor";
 
 export interface AppUser {
   email: string; // lowercased, also the id
@@ -64,4 +64,77 @@ export const ROLE_LABEL: Record<Role, string> = {
   executive: "Executive",
   manager: "Manager",
   staff: "Staff",
+  floor: "Floor staff",
+};
+
+// ------------------------------------------------------------------ time off
+
+/** Kinds of time off. Admins edit the list on the Settings page; these are the starting ones. */
+export type TimeOffType = string;
+export const DEFAULT_TIME_OFF_TYPES: TimeOffType[] = ["Vacation", "PTO"];
+export type TimeOffStatus = "pending" | "approved" | "rejected" | "cancelled";
+
+export const TIME_OFF_STATUS_LABEL: Record<TimeOffStatus, string> = {
+  pending: "Waiting for approval",
+  approved: "Approved",
+  rejected: "Not approved",
+  cancelled: "Cancelled",
+};
+
+export interface TimeOffRequest {
+  id: string;
+  staffName: string;
+  staffEmail?: string; // lowercased
+  type: TimeOffType;
+  start: string; // YYYY-MM-DD
+  end: string; // YYYY-MM-DD, inclusive
+  days: number; // calendar days, inclusive, like the sheet
+  note?: string;
+  status: TimeOffStatus;
+  submittedAt: string;
+  submittedBy: string; // email, or "sheet" for imported rows
+  decidedAt?: string;
+  decidedBy?: string; // display name
+  decisionNote?: string;
+  notifiedAt?: string; // when the requester was emailed the decision
+  source: "app" | "sheet";
+}
+
+export interface Holiday {
+  date: string; // YYYY-MM-DD, also the id
+  name: string;
+}
+
+/** Floor staff roster (the sheet's Resources tab). */
+export interface StaffMember {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  active: boolean;
+}
+
+// ------------------------------------------------------------------ settings
+
+/** Everything an admin can change on the Settings page instead of in code. */
+export interface AppSettings {
+  mail: {
+    gmail?: string; // the Gmail account the app sends from
+    appPassword?: string; // a Google app password for that account; never shown again once saved
+    fromName: string;
+  };
+  timeOff: {
+    types: TimeOffType[];
+    maxDays: number; // longest single request
+    backdateDays: number; // how far back staff can log a day they already took
+    emailManagersOnRequest: boolean;
+    emailStaffOnDecision: boolean;
+  };
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  mail: { fromName: "Signature Fitness" },
+  timeOff: { types: DEFAULT_TIME_OFF_TYPES, maxDays: 31, backdateDays: 30, emailManagersOnRequest: true, emailStaffOnDecision: true },
 };

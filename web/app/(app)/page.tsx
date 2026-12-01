@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { canSee, requireUser } from "@/lib/access";
 import { menuByKey, MENUS } from "@/lib/menus";
 import { store } from "@/lib/store";
@@ -49,6 +50,7 @@ async function ExecutiveSummary() {
 
 export default async function Home() {
   const user = await requireUser();
+  if (user.role === "floor") redirect("/time-off");
   const items = (await (await store()).listItems()).filter((i) => canView(user, i) && isOpen(i)).sort(byPriority);
   const priority = items.filter((i) => i.type === "project" && i.priority === "P1" && i.visibility === "team");
   const mine = items.filter((i) => isOwner(user, i)).slice(0, 5);

@@ -84,9 +84,11 @@ gcloud run services update sigfit-reporting --region us-east1 --update-env-vars 
 
 Open the URL, sign in, and add people on the **Admin** page.
 
-## Optional: watcher emails
+## Email (needed for floor staff sign-in)
 
-Watchers get an email when a project gets an update or changes status. To turn it on,
+Email turns on three things: the **Email me a sign-in link** button (for staff whose email
+isn't a Google account), time-off emails (new requests to managers, decisions to staff),
+and project watcher emails. To turn it on,
 create a Gmail [app password](https://myaccount.google.com/apppasswords) for the sending
 account and set:
 
@@ -94,10 +96,10 @@ account and set:
 printf '%s' 'smtps://sender@gmail.com:APP_PASSWORD@smtp.gmail.com:465' | gcloud secrets create smtp-url --data-file=-
 gcloud secrets add-iam-policy-binding smtp-url --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor
 gcloud run services update sigfit-reporting --region us-east1 \
-  --update-secrets SMTP_URL=smtp-url:latest --update-env-vars "MAIL_FROM=Sig Fit Reporting <sender@gmail.com>"
+  --update-secrets SMTP_URL=smtp-url:latest --update-env-vars "MAIL_FROM=Signature Fitness <sender@gmail.com>"
 ```
 
-Without it, everything else works and emails are skipped.
+Without it, only Google sign-in is offered and emails are skipped; everything else works.
 
 ## Updating
 

@@ -1,0 +1,174 @@
+import "server-only";
+import { store } from "./store";
+import type { AppUser, Holiday, StaffMember, TimeOffRequest } from "./types";
+import { canSee } from "./access";
+import { menuByKey } from "./menus";
+import { sendMail } from "./notify";
+import { getSettings } from "./settings";
+
+// Time off for floor staff. This replaces the two sheets:
+//  - "SF Time-Off Calendar" (what staff see: taken days without names, plus holidays)
+//  - "INTERNAL SF Floor Staff Time-Off" (the manager view: names, approvals, totals)
+
+const TZ = "America/New_York";
+
+/** Today as YYYY-MM-DD in the gym's time zone. */
+export function today(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: TZ });
+}
+
+const toDate = (ymd: string) => new Date(`${ymd}T12:00:00Z`);
+const fromDate = (d: Date) => d.toISOString().slice(0, 10);
+
+export function addDays(ymd: string, n: number): string {
+  const d = toDate(ymd);
+  d.setUTCDate(d.getUTCDate() + n);
+  return fromDate(d);
+}
+
+/** Calendar days from start to end, inclusive (the sheet counts weekends too). */
+export function dayCount(start: string, end: string): number {
+  return Math.round((toDate(end).getTime() - toDate(start).getTime()) / 86_400_000) + 1;
+}
+
+export function isYmd(v: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(toDate(v).getTime()) && fromDate(toDate(v)) === v;
+}
+
+export function covers(r: TimeOffRequest, day: string): boolean {
+  return r.start <= day && day <= r.end;
+}
+
+export function overlaps(r: TimeOffRequest, start: string, end: string): boolean {
+  return r.start <= end && start <= r.end;
+}
+
+export function fmtDay(ymd: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric" }) {
+  return toDate(ymd).toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
+}
+
+export function fmtRange(start: string, end: string): string {
+  if (start === end) return fmtDay(start);
+  const sameYear = start.slice(0, 4) === end.slice(0, 4);
+  return `${fmtDay(start, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })} – ${fmtDay(end, { month: "short", day: "numeric", year: "numeric" })}`;
+}
+
+/** "2026-12" → weeks (Monday first, like the sheet), each a list of 7 YYYY-MM-DD days. */
+export function monthWeeks(month: string): string[][] {
+  const first = `${month}-01`;
+  const dow = (toDate(first).getUTCDay() + 6) % 7; // 0 = Monday
+  let day = addDays(first, -dow);
+  const weeks: string[][] = [];
+  do {
+    const week: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      week.push(day);
+      day = addDays(day, 1);
+    }
+    weeks.push(week);
+  } while (day.slice(0, 7) === month);
+  return weeks;
+}
+
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+export function monthLabel(month: string): string {
+  return toDate(`${month}-01`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+export function parseMonth(v: string | undefined): string {
+  return v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : today().slice(0, 7);
+}
+
+// ------------------------------------------------------------------ loading
+
+export interface TimeOffData {
+  requests: TimeOffRequest[];
+  holidays: Holiday[];
+  staff: StaffMember[];
+}
+
+export async function loadTimeOff(): Promise<TimeOffData> {
+  const s = await store();
+  const [requests, holidays, staff] = await Promise.all([s.listTimeOff(), s.listHolidays(), s.listStaff()]);
+  return {
+    requests: requests.sort((a, b) => a.start.localeCompare(b.start) || a.staffName.localeCompare(b.staffName)),
+    holidays: holidays.sort((a, b) => a.date.localeCompare(b.date)),
+    staff: staff.sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+/** Requests that block the calendar: approved, plus pending ones so two people don't ask for the same day blind. */
+export const blocking = (r: TimeOffRequest) => r.status === "approved" || r.status === "pending";
+
+export function isMine(user: AppUser, r: TimeOffRequest): boolean {
+  if (r.staffEmail && r.staffEmail === user.email) return true;
+  return !r.staffEmail && r.staffName.toLowerCase() === user.name.toLowerCase();
+}
+
+export function canManageTimeOff(user: AppUser): boolean {
+  return canSee(user, menuByKey("time-off-manage")!);
+}
+
+export interface PersonTotals {
+  name: string;
+  requests: number;
+  days: number;
+  byType: Record<string, number>; // approved days per kind of time off
+  approved: number;
+  rejected: number;
+  pending: number;
+}
+
+/** The sheet's Summary tab, for one calendar year (by start date). */
+export function totalsByPerson(requests: TimeOffRequest[], year: string): PersonTotals[] {
+  const map = new Map<string, PersonTotals>();
+  for (const r of requests) {
+    if (r.status === "cancelled" || r.start.slice(0, 4) !== year) continue;
+    const t = map.get(r.staffName) ?? { name: r.staffName, requests: 0, days: 0, byType: {}, approved: 0, rejected: 0, pending: 0 };
+    t.requests++;
+    if (r.status === "approved") {
+      t.approved++;
+      t.days += r.days;
+      t.byType[r.type] = (t.byType[r.type] ?? 0) + r.days;
+    } else if (r.status === "rejected") t.rejected++;
+    else t.pending++;
+    map.set(r.staffName, t);
+  }
+  return [...map.values()].sort((a, b) => b.days - a.days || a.name.localeCompare(b.name));
+}
+
+// ------------------------------------------------------------------ email
+
+const appLink = (path: string) => (process.env.APP_URL ? `${process.env.APP_URL.replace(/\/$/, "")}${path}` : "");
+
+/** Tells the managers a new request is waiting. */
+export async function notifyManagers(r: TimeOffRequest) {
+  if (!(await getSettings()).timeOff.emailManagersOnRequest) return;
+  const users = await (await store()).listUsers();
+  const to = users.filter((u) => u.active && u.email !== r.submittedBy && canManageTimeOff(u)).map((u) => u.email);
+  if (!to.length) return;
+  const link = appLink("/time-off/manage");
+  await sendMail({
+    bcc: to,
+    subject: `Time-off request: ${r.staffName}, ${fmtRange(r.start, r.end)}`,
+    text: `${r.staffName} asked for ${r.type} on ${fmtRange(r.start, r.end)} (${r.days} day${r.days === 1 ? "" : "s"}).${r.note ? `\n\nNote: ${r.note}` : ""}\n\n${link ? `Approve or reject it: ${link}` : "Approve or reject it in Time Off Manager."}`,
+  });
+}
+
+/** Tells the person their request was approved or not. Returns true if an email went out. */
+export async function notifyRequester(r: TimeOffRequest): Promise<boolean> {
+  if (!r.staffEmail || (r.status !== "approved" && r.status !== "rejected")) return false;
+  if (!(await getSettings()).timeOff.emailStaffOnDecision) return false;
+  const verdict = r.status === "approved" ? "approved" : "not approved";
+  const link = appLink("/time-off");
+  return sendMail({
+    to: [r.staffEmail],
+    subject: `Your time off on ${fmtRange(r.start, r.end)} was ${verdict}`,
+    text: `Hi ${r.staffName.split(" ")[0]},\n\nYour ${r.type} request for ${fmtRange(r.start, r.end)} (${r.days} day${r.days === 1 ? "" : "s"}) was ${verdict}${r.decidedBy ? ` by ${r.decidedBy}` : ""}.${r.decisionNote ? `\n\n${r.decisionNote}` : ""}\n\n${link ? `See the calendar: ${link}` : ""}`,
+  });
+}

@@ -6,7 +6,7 @@ import { store } from "@/lib/store";
 import { GRANTABLE } from "@/lib/menus";
 import type { AppUser, Role } from "@/lib/types";
 
-const ROLES: Role[] = ["admin", "executive", "manager", "staff"];
+const ROLES: Role[] = ["admin", "executive", "manager", "staff", "floor"];
 
 export async function saveUser(form: FormData) {
   const admin = await requireMenu("admin");
@@ -27,6 +27,7 @@ export async function saveUser(form: FormData) {
   };
   await s.saveUser(user);
   revalidatePath("/admin");
+  revalidatePath("/settings");
 }
 
 export async function removeUser(form: FormData) {

@@ -13,8 +13,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="shell">
       <aside className="sidebar">
         <Link className="brand" href="/">
-          <img src="/sfLogo.png" alt="" />
-          <span>Sig Fit<br />Reporting</span>
+          <img src="/sfLogo-dark.png" alt="Signature Fitness" />
+          <span>Signature Fitness<small>Team hub</small></span>
         </Link>
         <Nav items={items} />
         <div className="me">

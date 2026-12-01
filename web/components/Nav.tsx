@@ -12,7 +12,10 @@ export interface NavItem {
 export default function Nav({ items }: { items: NavItem[] }) {
   const path = usePathname();
   const sections = [...new Set(items.map((i) => i.section))];
-  const isActive = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
+  const matches = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/"));
+  // The most specific menu wins, so /time-off/manage lights up Time Off Manager, not Time Off.
+  const best = items.filter((i) => matches(i.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  const isActive = (href: string) => href === best;
   return (
     <nav className="nav">
       {sections.map((s) => (

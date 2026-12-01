@@ -11,6 +11,7 @@ const ROLE_HELP: Record<Role, string> = {
   executive: "Every reporting menu",
   manager: "Only the menus ticked below",
   staff: "Projects & Tasks, plus any menus ticked below",
+  floor: "Only the Time Off calendar",
 };
 
 function UserForm({ user, self }: { user?: AppUser; self?: boolean }) {
@@ -18,7 +19,7 @@ function UserForm({ user, self }: { user?: AppUser; self?: boolean }) {
     <form action={saveUser}>
       <div className="form-grid">
         <div className="field">
-          <label>Google email</label>
+          <label>Email</label>
           {user ? (
             <><input type="hidden" name="email" value={user.email} /><div style={{ padding: "8px 0" }}>{user.email}</div></>
           ) : (
@@ -63,7 +64,7 @@ export default async function AdminPage() {
   const me = await requireMenu("admin");
   const users = (await (await store()).listUsers()).sort((a, b) => a.name.localeCompare(b.name));
   const menuLabel = (u: AppUser) =>
-    u.role === "admin" || u.role === "executive" ? "All" : GRANTABLE.filter((m) => u.menus.includes(m.key)).map((m) => m.label).join(", ") || "Projects only";
+    u.role === "admin" || u.role === "executive" ? "All" : u.role === "floor" ? "Time Off" : GRANTABLE.filter((m) => u.menus.includes(m.key)).map((m) => m.label).join(", ") || "Projects only";
   return (
     <>
       <div className="page-head">

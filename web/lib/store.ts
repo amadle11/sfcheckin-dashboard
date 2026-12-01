@@ -2,7 +2,7 @@ import "server-only";
 import { promises as fs } from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
-import type { AppUser, Item } from "./types";
+import type { AppSettings, AppUser, Holiday, Item, StaffMember, TimeOffRequest } from "./types";
 import { SEED_ITEMS } from "./seed";
 
 // Users and projects live here. Production uses Firestore in the sigfit
@@ -16,16 +16,40 @@ export interface Store {
   listItems(): Promise<Item[]>;
   getItem(id: string): Promise<Item | null>;
   saveItem(item: Item): Promise<void>;
+
+  listTimeOff(): Promise<TimeOffRequest[]>;
+  getTimeOff(id: string): Promise<TimeOffRequest | null>;
+  saveTimeOff(req: TimeOffRequest): Promise<void>;
+  deleteTimeOff(id: string): Promise<void>;
+  listHolidays(): Promise<Holiday[]>;
+  saveHoliday(h: Holiday): Promise<void>;
+  deleteHoliday(date: string): Promise<void>;
+  listStaff(): Promise<StaffMember[]>;
+  saveStaff(m: StaffMember): Promise<void>;
+  deleteStaff(id: string): Promise<void>;
+
+  getSettings(): Promise<Partial<AppSettings> | null>;
+  saveSettings(s: AppSettings): Promise<void>;
+
+  // One-time sign-in links (Auth.js email provider). The token is already hashed by Auth.js.
+  createVerificationToken(t: VerificationToken): Promise<void>;
+  useVerificationToken(identifier: string, token: string): Promise<VerificationToken | null>;
 }
+
+export interface VerificationToken {
+  identifier: string;
+  token: string;
+  expires: string; // ISO
+}
+
+type Collection = "users" | "items" | "timeOff" | "holidays" | "staff" | "settings" | "verificationTokens";
+const tokenKey = (identifier: string, token: string) => `${identifier}:${token}`.replace(/\//g, "_");
 
 export const newId = () => randomUUID();
 
 // ---------------------------------------------------------------- file store
 
-interface FileData {
-  users: Record<string, AppUser>;
-  items: Record<string, Item>;
-}
+type FileData = Partial<Record<Collection, Record<string, unknown>>>;
 
 class FileStore implements Store {
   private file = path.resolve(process.env.DATA_FILE || ".data/store.json");
@@ -35,7 +59,7 @@ class FileStore implements Store {
     try {
       return JSON.parse(await fs.readFile(this.file, "utf8"));
     } catch {
-      return { users: {}, items: {} };
+      return {};
     }
   }
 
@@ -50,26 +74,46 @@ class FileStore implements Store {
     return next;
   }
 
-  async getUser(email: string) {
-    return (await this.read()).users[email.toLowerCase()] ?? null;
+  private async all<T>(c: Collection): Promise<T[]> {
+    return Object.values((await this.read())[c] ?? {}) as T[];
   }
-  async listUsers() {
-    return Object.values((await this.read()).users);
+  private async one<T>(c: Collection, id: string): Promise<T | null> {
+    return (((await this.read())[c] ?? {})[id] as T) ?? null;
   }
-  saveUser(user: AppUser) {
-    return this.write((d) => void (d.users[user.email] = user));
+  private put(c: Collection, id: string, value: unknown) {
+    return this.write((d) => void ((d[c] ??= {})[id] = value));
   }
-  deleteUser(email: string) {
-    return this.write((d) => void delete d.users[email.toLowerCase()]);
+  private del(c: Collection, id: string) {
+    return this.write((d) => void delete (d[c] ?? {})[id]);
   }
-  async listItems() {
-    return Object.values((await this.read()).items);
-  }
-  async getItem(id: string) {
-    return (await this.read()).items[id] ?? null;
-  }
-  saveItem(item: Item) {
-    return this.write((d) => void (d.items[item.id] = item));
+
+  getUser(email: string) { return this.one<AppUser>("users", email.toLowerCase()); }
+  listUsers() { return this.all<AppUser>("users"); }
+  saveUser(user: AppUser) { return this.put("users", user.email, user); }
+  deleteUser(email: string) { return this.del("users", email.toLowerCase()); }
+  listItems() { return this.all<Item>("items"); }
+  getItem(id: string) { return this.one<Item>("items", id); }
+  saveItem(item: Item) { return this.put("items", item.id, item); }
+
+  listTimeOff() { return this.all<TimeOffRequest>("timeOff"); }
+  getTimeOff(id: string) { return this.one<TimeOffRequest>("timeOff", id); }
+  saveTimeOff(r: TimeOffRequest) { return this.put("timeOff", r.id, r); }
+  deleteTimeOff(id: string) { return this.del("timeOff", id); }
+  listHolidays() { return this.all<Holiday>("holidays"); }
+  saveHoliday(h: Holiday) { return this.put("holidays", h.date, h); }
+  deleteHoliday(date: string) { return this.del("holidays", date); }
+  listStaff() { return this.all<StaffMember>("staff"); }
+  saveStaff(m: StaffMember) { return this.put("staff", m.id, m); }
+  deleteStaff(id: string) { return this.del("staff", id); }
+  getSettings() { return this.one<Partial<AppSettings>>("settings", "app"); }
+  saveSettings(v: AppSettings) { return this.put("settings", "app", v); }
+
+  createVerificationToken(t: VerificationToken) { return this.put("verificationTokens", tokenKey(t.identifier, t.token), t); }
+  async useVerificationToken(identifier: string, token: string) {
+    const key = tokenKey(identifier, token);
+    const t = await this.one<VerificationToken>("verificationTokens", key);
+    if (t) await this.del("verificationTokens", key);
+    return t;
   }
 }
 
@@ -86,33 +130,56 @@ class FirestoreStore implements Store {
       }),
   );
 
-  private async col(name: "users" | "items") {
+  private async col(name: Collection) {
     return (await this.dbPromise).collection(name);
   }
-  async getUser(email: string) {
-    const snap = await (await this.col("users")).doc(email.toLowerCase()).get();
-    return snap.exists ? (snap.data() as AppUser) : null;
+  private async all<T>(c: Collection): Promise<T[]> {
+    const snap = await (await this.col(c)).get();
+    return snap.docs.map((d) => d.data() as T);
   }
-  async listUsers() {
-    const snap = await (await this.col("users")).get();
-    return snap.docs.map((d) => d.data() as AppUser);
+  private async one<T>(c: Collection, id: string): Promise<T | null> {
+    const snap = await (await this.col(c)).doc(id).get();
+    return snap.exists ? (snap.data() as T) : null;
   }
-  async saveUser(user: AppUser) {
-    await (await this.col("users")).doc(user.email).set(user);
+  private async put(c: Collection, id: string, value: object) {
+    await (await this.col(c)).doc(id).set(value);
   }
-  async deleteUser(email: string) {
-    await (await this.col("users")).doc(email.toLowerCase()).delete();
+  private async del(c: Collection, id: string) {
+    await (await this.col(c)).doc(id).delete();
   }
-  async listItems() {
-    const snap = await (await this.col("items")).get();
-    return snap.docs.map((d) => d.data() as Item);
-  }
-  async getItem(id: string) {
-    const snap = await (await this.col("items")).doc(id).get();
-    return snap.exists ? (snap.data() as Item) : null;
-  }
-  async saveItem(item: Item) {
-    await (await this.col("items")).doc(item.id).set(item);
+
+  getUser(email: string) { return this.one<AppUser>("users", email.toLowerCase()); }
+  listUsers() { return this.all<AppUser>("users"); }
+  saveUser(user: AppUser) { return this.put("users", user.email, user); }
+  deleteUser(email: string) { return this.del("users", email.toLowerCase()); }
+  listItems() { return this.all<Item>("items"); }
+  getItem(id: string) { return this.one<Item>("items", id); }
+  saveItem(item: Item) { return this.put("items", item.id, item); }
+
+  listTimeOff() { return this.all<TimeOffRequest>("timeOff"); }
+  getTimeOff(id: string) { return this.one<TimeOffRequest>("timeOff", id); }
+  saveTimeOff(r: TimeOffRequest) { return this.put("timeOff", r.id, r); }
+  deleteTimeOff(id: string) { return this.del("timeOff", id); }
+  listHolidays() { return this.all<Holiday>("holidays"); }
+  saveHoliday(h: Holiday) { return this.put("holidays", h.date, h); }
+  deleteHoliday(date: string) { return this.del("holidays", date); }
+  listStaff() { return this.all<StaffMember>("staff"); }
+  saveStaff(m: StaffMember) { return this.put("staff", m.id, m); }
+  deleteStaff(id: string) { return this.del("staff", id); }
+  getSettings() { return this.one<Partial<AppSettings>>("settings", "app"); }
+  saveSettings(v: AppSettings) { return this.put("settings", "app", v); }
+
+  createVerificationToken(t: VerificationToken) { return this.put("verificationTokens", tokenKey(t.identifier, t.token), t); }
+  async useVerificationToken(identifier: string, token: string) {
+    // A transaction so a link can only be used once, even if clicked twice at the same moment.
+    const db = await this.dbPromise;
+    const ref = db.collection("verificationTokens").doc(tokenKey(identifier, token));
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return null;
+      tx.delete(ref);
+      return snap.data() as VerificationToken;
+    });
   }
 }
 
