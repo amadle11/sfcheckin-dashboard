@@ -1,8 +1,8 @@
 """
 One-off: unique members in yoga-studio classes (yoga, Pilates, sound, sculpt), from ABC class bookings.
 
-Reads ABC calendar events day by day, keeps each booking's member id in memory only, and
-writes TOTALS ONLY (no ids, no names) to a Google Sheet. Logs print counts only, because
+Reads ABC calendar events day by day and writes totals, plus a per-member list (name and
+class counts, as Anthony asked for), to a PRIVATE Google Sheet. Logs print counts only, because
 Actions logs in this public repo are public.
 
     python ingest/gf_unique_members.py --start 2025-05-01 --end 2026-11-30
@@ -46,6 +46,9 @@ def class_type(name):
 ATTENDED = {"attended", "completed", "checkedin", "checked in", "present", "show", "showed"}
 
 
+MEMBER_NAMES = {}
+
+
 def collect(start, end):
     visits = []  # (date, type, member_id, attended)
     names = defaultdict(lambda: {"events": 0, "booked": 0, "attended": 0, "members": set(), "first": None, "last": None, "category": Counter()})
@@ -69,6 +72,8 @@ def collect(start, end):
             nm["last"] = max(nm["last"] or ts, ts)
             for m in e.get("members") or []:
                 member_keys.update(m.keys())
+                if m.get("memberId"):
+                    MEMBER_NAMES[m["memberId"]] = " ".join(str(m.get(k) or "").strip() for k in ("firstName", "lastName")).strip().title()
                 st = str(m.get("attendedStatus") or "None")
                 statuses[st] += 1
                 mid = m.get("memberId") or m.get("id") or m.get("barcode")
@@ -128,6 +133,7 @@ def build(visits, names, statuses, member_keys, event_status, start, end):
         "last_90": (end - timedelta(days=89), end), "same_30_last_year": (end - timedelta(days=29 + 365), end - timedelta(days=365)),
         "h1_2026": (date(2026, 1, 1), date(2026, 6, 30)), "h2_2025": (date(2025, 6, 1), date(2025, 11, 30)),
         "jun_nov_2026": (date(2026, 6, 1), end),
+        "last_3m": (date(2026, 9, 1), end),
     }
     hdr = ["window", "lo", "hi", "basis", "type", "unique_members", "visits", "visits_per_member", "b1", "b2_3", "b4_9", "b10plus", "pct_repeat"]
     rows = [hdr]
@@ -157,7 +163,7 @@ def build(visits, names, statuses, member_keys, event_status, start, end):
     tabs["monthly"] = rows
 
     rows = [["window", "combo", "members"]]
-    for w in ("all", "2026_ytd", "last_30", "since_sculpt_oct2"):
+    for w in ("all", "2026_ytd", "last_30", "since_sculpt_oct2", "last_3m"):
         lo, hi = windows[w]
         per = defaultdict(set)
         for d, t, mid, _ in visits:
@@ -175,6 +181,24 @@ def build(visits, names, statuses, member_keys, event_status, start, end):
     c = Counter((d.strftime("%a"), t) for d, t, _, _ in visits if lo <= d <= hi)
     rows += [[k[0], k[1], n] for k, n in sorted(c.items())]
     tabs["weekday"] = rows
+
+    # Per-member list (private sheet only): classes booked per type, 2026 and since start
+    y0, q0 = date(2026, 1, 1), date(2026, 9, 1)
+    per = defaultdict(lambda: Counter())
+    for d, t, mid, _ in visits:
+        p = per[mid]
+        p["all"] += 1
+        if d >= y0:
+            p["y"] += 1
+            p["y_" + t] += 1
+        if d >= q0:
+            p["q"] += 1
+        p["last"] = max(p["last"], d.toordinal())
+    rows = [["name", "classes_2026", "yoga_2026", "pilates_2026", "sound_2026", "sculpt_2026", "classes_sep_nov_2026", "classes_since_may_2025", "last_class"]]
+    for mid, p in sorted(per.items(), key=lambda kv: (-kv[1]["y"], -kv[1]["all"])):
+        rows.append([MEMBER_NAMES.get(mid, ""), p["y"], p["y_YOGA"], p["y_PILATES"], p["y_SOUND"], p["y_SCULPT"], p["q"], p["all"],
+                     date.fromordinal(p["last"]).isoformat()])
+    tabs["members"] = rows
     return tabs
 
 
