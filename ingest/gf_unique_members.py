@@ -70,7 +70,7 @@ def collect(start, end):
                 st = str(m.get("attendedStatus") or "None")
                 statuses[st] += 1
                 mid = m.get("memberId") or m.get("id") or m.get("barcode")
-                if not mid or "cancel" in st.lower():
+                if not mid or "cancel" in st.lower() or "not attend" in st.lower() or "no show" in st.lower() or "noshow" in st.lower():
                     continue
                 att = st.lower() in ATTENDED
                 nm["booked"] += 1
