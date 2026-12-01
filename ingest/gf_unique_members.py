@@ -30,6 +30,8 @@ TYPES = ["YOGA", "PILATES", "SOUND", "SCULPT"]
 
 def class_type(name):
     n = (name or "").upper()
+    if "SPIN" in n or "CYCL" in n:  # Spin x Sculpt is a cycling class, not the yoga studio
+        return None
     if "PILATES" in n or "PIRATES" in n:
         return "PILATES"
     if "SOUND" in n or "REIKI" in n:
