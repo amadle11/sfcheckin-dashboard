@@ -207,7 +207,11 @@ def main():
     p.add_argument("--end", type=date.fromisoformat)
     a = p.parse_args()
     end = a.end or datetime.now(CLUB_TZ).date() - timedelta(days=1)
-    sheet_session()  # fail fast, before the long ABC pull
+    s, base, meta = sheet_session()  # fail fast, before the long ABC pull
+    if "status" not in {x["properties"]["title"] for x in meta.json().get("sheets", [])}:
+        s.post(f"{base}:batchUpdate", json={"requests": [{"addSheet": {"properties": {"title": "status"}}}]}, timeout=60).raise_for_status()
+    s.put(f"{base}/values/'status'!A1", params={"valueInputOption": "RAW"},
+          json={"values": [["running", datetime.now(timezone.utc).isoformat(), a.start.isoformat(), end.isoformat()]]}, timeout=60).raise_for_status()
     out = collect(a.start, end)
     print(f"Bookings kept: {len(out[0])}")
     write_sheet(build(*out, a.start, end))
