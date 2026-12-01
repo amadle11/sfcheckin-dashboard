@@ -1,11 +1,11 @@
-import { requireMenu } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import { SOURCES } from "@/lib/sources";
 import { recentCounts } from "@/lib/bigquery";
 
-export const metadata = { title: "Sources · Sig Fit Reporting" };
+export const metadata = { title: "Sources · Signature Fitness" };
 
 export default async function SourcesPage() {
-  await requireMenu("sources");
+  await requirePage("sources");
   let lastLoaded: string | null = null;
   try {
     lastLoaded = (await recentCounts()).lastLoaded;

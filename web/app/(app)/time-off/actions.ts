@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireMenu, requireUser } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import { newId, store } from "@/lib/store";
 import { addDays, dayCount, isMine, isYmd, notifyManagers, notifyRequester, today } from "@/lib/timeOff";
 import { getSettings } from "@/lib/settings";
@@ -46,7 +46,7 @@ async function datesOrBack(form: FormData, back: string, staffLimits: boolean) {
 }
 
 export async function requestTimeOff(form: FormData) {
-  const user = await requireMenu("time-off");
+  const user = await requirePage("time-off");
   const { start, end, type } = await datesOrBack(form, "/time-off", true);
   const now = new Date().toISOString();
   const req: TimeOffRequest = {
@@ -70,7 +70,7 @@ export async function requestTimeOff(form: FormData) {
 }
 
 export async function cancelRequest(form: FormData) {
-  const user = await requireUser();
+  const user = await requirePage("time-off");
   const s = await store();
   const req = await s.getTimeOff(clean(form.get("id"), 80));
   if (!req || !isMine(user, req)) throw new Error("That request isn't yours.");
@@ -82,7 +82,7 @@ export async function cancelRequest(form: FormData) {
 // ------------------------------------------------------------------ managers
 
 export async function decideRequest(form: FormData) {
-  const user = await requireMenu("time-off-manage");
+  const user = await requirePage("time-off-manage");
   const decision = clean(form.get("decision"), 20);
   if (!["approved", "rejected", "pending", "cancelled"].includes(decision)) throw new Error("Unknown decision.");
   const s = await store();
@@ -104,7 +104,7 @@ export async function decideRequest(form: FormData) {
 
 /** A manager logs time off for someone (approved straight away, like typing it in the sheet). */
 export async function addForStaff(form: FormData) {
-  const user = await requireMenu("time-off-manage");
+  const user = await requirePage("time-off-manage");
   const { start, end, type } = await datesOrBack(form, "/time-off/manage", false);
   const name = clean(form.get("staffName"), 80);
   if (!name) redirect(`/time-off/manage?error=${encodeURIComponent("Pick who it's for.")}`);
@@ -132,7 +132,7 @@ export async function addForStaff(form: FormData) {
 }
 
 export async function saveHoliday(form: FormData) {
-  await requireMenu("time-off-manage");
+  await requirePage("time-off-manage");
   const date = clean(form.get("date"), 10);
   const name = clean(form.get("name"), 80);
   if (!isYmd(date) || !name) throw new Error("Enter a date and a name.");
@@ -141,13 +141,13 @@ export async function saveHoliday(form: FormData) {
 }
 
 export async function removeHoliday(form: FormData) {
-  await requireMenu("time-off-manage");
+  await requirePage("time-off-manage");
   await (await store()).deleteHoliday(clean(form.get("date"), 10));
   refresh();
 }
 
 export async function saveStaffMember(form: FormData) {
-  await requireMenu("time-off-manage");
+  await requirePage("time-off-manage");
   const name = clean(form.get("name"), 80);
   if (!name) throw new Error("Enter a name.");
   const email = clean(form.get("email"), 120).toLowerCase();
@@ -163,9 +163,9 @@ export async function saveStaffMember(form: FormData) {
   refresh();
 }
 
-/** Admins only: let a roster person sign in as Floor staff (sees only the Time Off calendar). */
+/** Admins only: let a roster person sign in as Staff (sees only the external Time Off calendar). */
 export async function allowSignIn(form: FormData) {
-  await requireMenu("admin");
+  await requirePage("admin");
   const s = await store();
   const member = (await s.listStaff()).find((m) => m.id === clean(form.get("id"), 80));
   if (!member?.email) throw new Error("Add an email for this person first.");
@@ -176,7 +176,8 @@ export async function allowSignIn(form: FormData) {
     await s.saveUser({
       email: member.email,
       name: member.name.split(" ")[0],
-      role: "floor",
+      role: "staff",
+      pages: ["time-off"],
       menus: [],
       active: true,
       createdAt: new Date().toISOString(),
@@ -199,7 +200,7 @@ interface ImportFile {
  * Safe to run again: it replaces earlier imported requests and never touches ones made in the app.
  */
 export async function importFromSheets(form: FormData) {
-  await requireMenu("admin");
+  await requirePage("admin");
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) throw new Error("Choose the export file.");
   if (file.size > 2_000_000) throw new Error("That file is too big to be the time-off export.");

@@ -1,96 +1,134 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { canSee, requireUser } from "@/lib/access";
-import { menuByKey, MENUS } from "@/lib/menus";
+import { getAccess, homeFor } from "@/lib/access";
 import { store } from "@/lib/store";
-import { byPriority, canView, isOpen, isOwner } from "@/lib/projects";
-import { recentCounts, yearToDate } from "@/lib/bigquery";
+import { byPriority, canView, isOpen } from "@/lib/projects";
+import { dailyCounts, recentCounts, yearToDate } from "@/lib/bigquery";
 import { memberSummary } from "@/lib/members";
-import { ProjectCard, ItemRow } from "@/components/ItemBits";
-import { Kpi, DataError, pct } from "@/components/Kpi";
+import { athleticsSummary, isConfigured } from "@/lib/athletics";
+import { addDays, covers, loadTimeOff, overlaps, today } from "@/lib/timeOff";
+import { rangeDates, shortDate } from "@/lib/dates";
+import { Kpi, DataError, pct, n } from "@/components/Kpi";
+import { Trend } from "@/components/Charts";
+import { ProjectCard } from "@/components/ItemBits";
+import type { AppSettings, AppUser } from "@/lib/types";
 
-const n = (v: number) => Math.round(v).toLocaleString("en-US");
+export const metadata = { title: "Overview · Signature Fitness" };
 
-async function ExecutiveSummary() {
-  let data;
-  try {
-    data = await Promise.all([recentCounts(), yearToDate()]);
-  } catch (err) {
-    console.error("[home] BigQuery error", err);
-    return <DataError what="the Executive Summary" />;
-  }
-  const [recent, ytd] = data;
-  const [prev, cur] = ytd.years.slice(-2);
-  // Member numbers are optional: the members table may not have the new columns yet.
-  const members = await memberSummary().catch(() => null);
-  return (
-    <>
-      <div className="grid grid-4">
-        <Kpi label="Check-ins today" value={n(recent.today)} />
-        <Kpi label="Check-ins, last 7 days" value={n(recent.last7)} change={pct(recent.last7, recent.prior7)} note="vs prior 7 days" />
-        {cur && <Kpi label={`Check-ins, ${cur.year} to date`} value={n(cur.checkins)} change={prev ? pct(cur.checkins, prev.checkins) : null} note={prev ? `vs ${prev.year}` : undefined} />}
-        {cur && <Kpi label={`Unique members, ${cur.year} to date`} value={n(cur.uniqueMembers)} change={prev ? pct(cur.uniqueMembers, prev.uniqueMembers) : null} note={prev ? `vs ${prev.year}` : undefined} />}
-      </div>
-      {members && (
-        <div className="grid grid-4" style={{ marginTop: 14 }}>
-          <Kpi label="Active members" value={n(members.active)} />
-          <Kpi label="Joined this month" value={n(members.joinsMonth)} />
-          <Kpi label="Net this month" value={(members.joinsMonth - members.endedMonth >= 0 ? "+" : "") + n(members.joinsMonth - members.endedMonth)} note="joins minus ended" />
-          <Kpi label="Ghost members" value={n(members.ghosts)} note="active, no visit in 30+ days" />
-        </div>
-      )}
-      <p className="small muted">
-        Class attendance, PT, revenue and juice bar margin join this summary as each area is built:{" "}
-        {MENUS.filter((m) => m.phase).map((m) => `${m.label} (Phase ${m.phase})`).join(", ")}.{" "}
-        <Link href="/checkin">Check-In →</Link> · <Link href="/members">Members →</Link>
-      </p>
-    </>
-  );
-}
-
-export default async function Home() {
-  const user = await requireUser();
-  if (user.role === "floor") redirect("/time-off");
-  const items = (await (await store()).listItems()).filter((i) => canView(user, i) && isOpen(i)).sort(byPriority);
-  const priority = items.filter((i) => i.type === "project" && i.priority === "P1" && i.visibility === "team");
-  const mine = items.filter((i) => isOwner(user, i)).slice(0, 5);
-  const showExec = canSee(user, menuByKey("executive")!);
+// The executive summary: one row per area this person can open. Each area loads on its own,
+// so one slow or broken source doesn't take the page down.
+export default async function Overview() {
+  const access = await getAccess();
+  if (!access) redirect("/signin");
+  if (!access.can("dashboard")) redirect(homeFor(access));
+  const { user, settings, can } = access;
+  const date = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/New_York" });
 
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>Hi {user.name}</h1>
-          <div className="muted">
-            {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/New_York" })}
-          </div>
+          <h1>Overview</h1>
+          <div className="muted">{date}</div>
         </div>
-        <Link className="btn" href="/projects">All projects &amp; tasks</Link>
       </div>
 
-      <h2>Priority projects</h2>
-      {priority.length ? (
-        <div className="strip">{priority.map((i) => <ProjectCard key={i.id} item={i} />)}</div>
-      ) : (
-        <div className="empty">No P1 projects right now.</div>
-      )}
-
-      {mine.length > 0 && (
-        <div className="card section">
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <h2 style={{ margin: 0 }}>Your next up</h2>
-            <Link className="small" href="/projects">My work →</Link>
-          </div>
-          {mine.map((i) => <ItemRow key={i.id} item={i} />)}
-        </div>
-      )}
-
-      {showExec && (
-        <div className="section">
-          <h2>Executive summary</h2>
-          <ExecutiveSummary />
-        </div>
-      )}
+      {can("checkin") && <CheckInRow />}
+      {can("athletics") && <AthleticsRow settings={settings} />}
+      {can("time-off-manage") && <TimeOffRow />}
+      {can("projects") && <ProjectsRow user={user} />}
     </>
+  );
+}
+
+function Row({ title, href, children }: { title: string; href: string; children: React.ReactNode }) {
+  return (
+    <section className="ov-row">
+      <div className="ov-head">
+        <h2>{title}</h2>
+        <Link href={href} className="ov-link">Open →</Link>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+async function CheckInRow() {
+  const { start, end } = rangeDates("30d");
+  let data;
+  try {
+    data = await Promise.all([recentCounts(), yearToDate(), dailyCounts(start, end)]);
+  } catch (err) {
+    console.error("[overview] check-in", err);
+    return <Row title="Check-In" href="/checkin"><DataError what="check-ins" /></Row>;
+  }
+  const [recent, ytd, daily] = data;
+  const [prev, cur] = ytd.years.slice(-2);
+  const members = await memberSummary().catch(() => null);
+  const trend = daily.map((d) => ({ day: shortDate(d.date), checkins: d.checkins }));
+  return (
+    <Row title="Check-In" href="/checkin">
+      <div className="ov-grid">
+        <div className="grid grid-2x">
+          <Kpi label="Today" value={n(recent.today)} accent />
+          <Kpi label="Last 7 days" value={n(recent.last7)} change={pct(recent.last7, recent.prior7)} note="vs prior 7" />
+          {cur && <Kpi label={`${cur.year} to date`} value={n(cur.checkins)} change={prev ? pct(cur.checkins, prev.checkins) : null} note={prev ? `vs ${prev.year}` : undefined} />}
+          {cur && <Kpi label="Unique members YTD" value={n(cur.uniqueMembers)} change={prev ? pct(cur.uniqueMembers, prev.uniqueMembers) : null} note={prev ? `vs ${prev.year}` : undefined} />}
+          {members && <Kpi label="Active members" value={n(members.active)} note={`${members.joinsMonth - members.endedMonth >= 0 ? "+" : ""}${n(members.joinsMonth - members.endedMonth)} net this month`} />}
+          {members && <Kpi label="Ghost members" value={n(members.ghosts)} note="30+ days, no visit" href="/checkin?tab=members" />}
+        </div>
+        <div className="card">
+          <div className="card-head"><h3>Last 30 days</h3></div>
+          <Trend rows={trend} x="day" y="checkins" height={232} />
+        </div>
+      </div>
+    </Row>
+  );
+}
+
+async function AthleticsRow({ settings }: { settings: AppSettings }) {
+  const a = settings.athletics;
+  if (!isConfigured(a)) return null;
+  const s = await athleticsSummary(a).catch((err) => { console.error("[overview] athletics", err); return null; });
+  return (
+    <Row title="Athletics" href="/athletics">
+      {!s ? <DataError what="Athletics" /> : (
+        <div className="grid grid-4">
+          <Kpi label="New this month" value={n(s.joinsMonth)} note={`${n(s.joins30)} in 30 days`} accent />
+          <Kpi label="Active" value={n(s.active)} />
+          <Kpi label="In this week" value={n(s.in7)} note={`${s.active ? Math.round((s.in7 / s.active) * 100) : 0}% of active`} />
+          <Kpi label="Not in this week" value={n(Math.max(0, s.active - s.in7))} />
+        </div>
+      )}
+    </Row>
+  );
+}
+
+async function TimeOffRow() {
+  const { requests } = await loadTimeOff();
+  const now = today();
+  const approved = requests.filter((r) => r.status === "approved");
+  const pending = requests.filter((r) => r.status === "pending");
+  const outToday = approved.filter((r) => covers(r, now));
+  const outWeek = new Set(approved.filter((r) => overlaps(r, now, addDays(now, 6))).map((r) => r.staffName));
+  return (
+    <Row title="Time Off" href="/time-off/manage">
+      <div className="grid grid-4">
+        <Kpi label="Waiting for approval" value={n(pending.length)} accent={pending.length > 0} href="/time-off/manage" />
+        <Kpi label="Out today" value={n(outToday.length)} note={outToday.map((r) => r.staffName.split(" ")[0]).join(", ") || "Everyone in"} />
+        <Kpi label="Out next 7 days" value={n(outWeek.size)} />
+        <Kpi label={`Days approved ${now.slice(0, 4)}`} value={n(approved.filter((r) => r.start.startsWith(now.slice(0, 4))).reduce((s, r) => s + r.days, 0))} />
+      </div>
+    </Row>
+  );
+}
+
+async function ProjectsRow({ user }: { user: AppUser }) {
+  const items = (await (await store()).listItems()).filter((i) => canView(user, i) && isOpen(i) && i.type === "project").sort(byPriority);
+  const top = items.filter((i) => i.visibility === "team").slice(0, 6);
+  return (
+    <Row title="Open Projects" href="/projects">
+      {top.length ? <div className="strip">{top.map((i) => <ProjectCard key={i.id} item={i} />)}</div> : <div className="empty">No open projects.</div>}
+    </Row>
   );
 }

@@ -1,8 +1,7 @@
 import "server-only";
 import { store } from "./store";
-import type { AppUser, Holiday, StaffMember, TimeOffRequest } from "./types";
+import type { AppSettings, AppUser, Holiday, StaffMember, TimeOffRequest } from "./types";
 import { canSee } from "./access";
-import { menuByKey } from "./menus";
 import { sendMail } from "./notify";
 import { getSettings } from "./settings";
 
@@ -110,8 +109,8 @@ export function isMine(user: AppUser, r: TimeOffRequest): boolean {
   return !r.staffEmail && r.staffName.toLowerCase() === user.name.toLowerCase();
 }
 
-export function canManageTimeOff(user: AppUser): boolean {
-  return canSee(user, menuByKey("time-off-manage")!);
+export function canManageTimeOff(user: AppUser, settings: Pick<AppSettings, "modules">): boolean {
+  return canSee(user, "time-off-manage", settings);
 }
 
 export interface PersonTotals {
@@ -148,15 +147,16 @@ const appLink = (path: string) => (process.env.APP_URL ? `${process.env.APP_URL.
 
 /** Tells the managers a new request is waiting. */
 export async function notifyManagers(r: TimeOffRequest) {
-  if (!(await getSettings()).timeOff.emailManagersOnRequest) return;
+  const settings = await getSettings();
+  if (!settings.timeOff.emailManagersOnRequest) return;
   const users = await (await store()).listUsers();
-  const to = users.filter((u) => u.active && u.email !== r.submittedBy && canManageTimeOff(u)).map((u) => u.email);
+  const to = users.filter((u) => u.active && u.email !== r.submittedBy && canManageTimeOff(u, settings)).map((u) => u.email);
   if (!to.length) return;
   const link = appLink("/time-off/manage");
   await sendMail({
     bcc: to,
     subject: `Time-off request: ${r.staffName}, ${fmtRange(r.start, r.end)}`,
-    text: `${r.staffName} asked for ${r.type} on ${fmtRange(r.start, r.end)} (${r.days} day${r.days === 1 ? "" : "s"}).${r.note ? `\n\nNote: ${r.note}` : ""}\n\n${link ? `Approve or reject it: ${link}` : "Approve or reject it in Time Off Manager."}`,
+    text: `${r.staffName} asked for ${r.type} on ${fmtRange(r.start, r.end)} (${r.days} day${r.days === 1 ? "" : "s"}).${r.note ? `\n\nNote: ${r.note}` : ""}\n\n${link ? `Approve or reject it: ${link}` : "Approve or reject it in Time Off (Internal)."}`,
   });
 }
 

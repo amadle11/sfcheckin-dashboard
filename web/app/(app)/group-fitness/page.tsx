@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { canSee, requireMenu } from "@/lib/access";
-import { menuByKey } from "@/lib/menus";
+import { getAccess, requirePage } from "@/lib/access";
 import { RANGES, rangeDates, type RangeKey } from "@/lib/dates";
 import {
   AREAS, addDays, gfAbcCompare, gfPay, gfWeekClasses, lastPayPeriodStart, lastWeekStart, payPeriodStart, weekStart,
@@ -10,7 +9,7 @@ import {
 import { Kpi } from "@/components/Kpi";
 import { GroupedBars } from "@/components/Charts";
 
-export const metadata = { title: "Group Fitness · Sig Fit Reporting" };
+export const metadata = { title: "Group Fitness · Signature Fitness" };
 
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
 const avg = (v: number | null) => (v == null ? "" : v.toFixed(1));
@@ -179,10 +178,9 @@ function PayReport({ start, rows }: { start: string; rows: PayRow[] }) {
 }
 
 export default async function GroupFitnessPage({ searchParams }: { searchParams: Promise<{ range?: string; area?: string; view?: string; week?: string; period?: string }> }) {
-  const user = await requireMenu("group-fitness");
+  await requirePage("group-fitness");
   const sp = await searchParams;
-  const salesMenu = menuByKey("sales");
-  const showPay = !!salesMenu && canSee(user, salesMenu);
+  const showPay = !!(await getAccess())?.can("sales");
   const view = sp.view === "week" ? "week" : sp.view === "pay" && showPay ? "pay" : "overview";
   const head = (sub: string) => (
     <>

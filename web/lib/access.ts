@@ -1,9 +1,14 @@
 import "server-only";
 import { cache } from "react";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { store } from "./store";
-import { MENUS, type Menu, type MenuKey } from "./menus";
-import type { AppUser } from "./types";
+import { getSettings } from "./settings";
+import { GRANTABLE, PAGES, pageByKey, type Page, type PageKey } from "./pages";
+import type { AppSettings, AppUser } from "./types";
+
+// Who can open what. Every page, server action and API route checks here on the server;
+// the menu only mirrors it. `npm run check:access` fails the build if a page or action
+// forgets to.
 
 const adminEmails = () =>
   (process.env.ADMIN_EMAILS || "")
@@ -22,7 +27,7 @@ function devEmail(): string | null {
   return process.env.DEV_LOGIN_EMAIL?.toLowerCase() || null;
 }
 
-/** The signed-in person with their role and menus, or null. */
+/** The signed-in person, or null. Paused or removed people get null even with a live session. */
 export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
   let email = devEmail();
   let name: string | undefined;
@@ -37,12 +42,13 @@ export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
   const s = await store();
   const existing = await s.getUser(email);
   if (adminEmails().includes(email)) {
-    // Admins from ADMIN_EMAILS get a record on first sign-in so they show on the Admin page.
+    // Admins from ADMIN_EMAILS get a record on first sign-in so they show on the People page.
     if (!existing || existing.role !== "admin" || !existing.active) {
       const user: AppUser = {
         email,
         name: existing?.name || name?.split(" ")[0] || email.split("@")[0],
         role: "admin",
+        pages: existing?.pages,
         menus: existing?.menus ?? [],
         active: true,
         createdAt: existing?.createdAt ?? new Date().toISOString(),
@@ -55,29 +61,90 @@ export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
   return existing?.active ? existing : null;
 });
 
-export function canSee(user: AppUser, menu: Menu): boolean {
-  if (menu.adminOnly) return user.role === "admin";
-  // Floor staff only get the staff time-off calendar.
-  if (user.role === "floor") return menu.key === "time-off";
-  if (menu.open) return true;
-  if (user.role === "admin" || user.role === "executive") return true;
-  return user.menus.includes(menu.key);
+// ------------------------------------------------------------------ modules
+
+export function isEnabled(page: Page, settings: Pick<AppSettings, "modules">): boolean {
+  if (page.key === "admin" || page.key === "settings") return true;
+  const v = settings.modules?.[page.key];
+  return v === undefined ? !page.hiddenByDefault : v;
 }
 
-export function visibleMenus(user: AppUser): Menu[] {
-  return MENUS.filter((m) => canSee(user, m));
+// ------------------------------------------------------------------ per person
+
+// What older records (saved before per-page access) could open, so nobody gains or loses
+// access when this ships. The next save on the People page replaces it with a page list.
+const LEGACY_MENU: Record<string, PageKey | undefined> = {
+  executive: "dashboard", completed: "projects",
+  checkin: "checkin", members: "members", "group-fitness": "group-fitness", "personal-training": "personal-training",
+  sales: "sales", billing: "billing", "juice-bar": "juice-bar", "time-off": "time-off", "time-off-manage": "time-off-manage",
+  athletics: "athletics", sources: "sources",
+};
+
+/** The pages a person was granted (before modules are applied). */
+export function grantedPages(user: AppUser): Set<PageKey> {
+  if (user.role === "admin") return new Set(PAGES.map((p) => p.key));
+  const valid = new Set<string>(GRANTABLE.map((p) => p.key));
+  let keys: PageKey[];
+  if (user.pages) {
+    keys = user.pages.filter((k) => valid.has(k)) as PageKey[];
+  } else if (user.role === "floor") {
+    keys = ["time-off"];
+  } else if (user.role === "executive") {
+    keys = GRANTABLE.map((p) => p.key);
+  } else {
+    keys = ["dashboard", "projects", "time-off", ...user.menus.map((m) => LEGACY_MENU[m]).filter((k): k is PageKey => !!k)];
+  }
+  const set = new Set(keys);
+  // Whoever manages time off can also see what staff see.
+  if (set.has("time-off-manage")) set.add("time-off");
+  return set;
 }
 
-/** Use at the top of a page: sends people without access away. */
+export function canSee(user: AppUser, key: PageKey, settings: Pick<AppSettings, "modules">): boolean {
+  const page = pageByKey(key);
+  if (!page || !isEnabled(page, settings)) return false;
+  if (page.adminOnly) return user.role === "admin";
+  return grantedPages(user).has(key);
+}
+
+export interface Access {
+  user: AppUser;
+  settings: AppSettings;
+  can: (key: PageKey) => boolean;
+  pages: Page[];
+}
+
+/** The signed-in person with everything they can open. Cached per request. */
+export const getAccess = cache(async (): Promise<Access | null> => {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const settings = await getSettings();
+  const can = (key: PageKey) => canSee(user, key, settings);
+  return { user, settings, can, pages: PAGES.filter((p) => can(p.key)) };
+});
+
+/** Where someone lands after sign-in: the first page they can open. */
+export function homeFor(access: Access): string {
+  if (access.can("dashboard")) return "/";
+  return access.pages[0]?.href ?? "/no-access";
+}
+
+// ------------------------------------------------------------------ guards
+
+/** Signed in, nothing more. Use only where the check that follows is stricter (e.g. "is it mine"). */
 export async function requireUser(): Promise<AppUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/signin");
   return user;
 }
 
-export async function requireMenu(key: MenuKey): Promise<AppUser> {
-  const user = await requireUser();
-  const menu = MENUS.find((m) => m.key === key)!;
-  if (!canSee(user, menu)) redirect(user.role === "floor" ? "/time-off" : "/projects?denied=" + key);
-  return user;
+/**
+ * Use at the top of every page and server action. Signed out → sign-in. Page switched off,
+ * or not granted to this person → 404, so a hidden page doesn't even confirm it exists.
+ */
+export async function requirePage(key: PageKey): Promise<AppUser> {
+  const access = await getAccess();
+  if (!access) redirect("/signin");
+  if (!access.can(key)) notFound();
+  return access.user;
 }

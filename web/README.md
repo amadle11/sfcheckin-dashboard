@@ -1,9 +1,17 @@
-# Sig Fit Reporting (web app)
+# Signature Fitness app (web)
 
-One app for Signature Fitness reporting and projects: a Projects & Tasks board everyone
-sees, the floor staff Time Off calendar, an Executive Summary, a page per area (Check-In now;
-Members, Group Fitness, PT, Sales, Billing and Juice Bar in later phases), and per-person
-menu access.
+One app for Signature Fitness, in four sections:
+
+| Section | Pages |
+|---|---|
+| Dashboard | **Overview** (executive summary across every area the person can open), **Open Projects** (major initiatives anyone with access can add) |
+| Reporting | **Check-In** (overview with date ranges, busiest times, visit frequency, year over year, ghost members, member lookup), with **Athletics** under it |
+| Operations | **Time Off**: Internal (names, approvals, totals) and External (what staff see) |
+| Admin | **People** (who can sign in and which pages they see), **Settings** |
+
+Members, Billing, Group Fitness, PT, Sales and Juice Bar are built or stubbed but switched
+off under **Settings › Modules**. Off means hidden from the menu and a 404 for everyone;
+the code stays.
 
 - **Stack:** Next.js (App Router) on Cloud Run, sign-in with Google or a one-time email
   link (Auth.js), Firestore for people, projects and time off, BigQuery
@@ -29,20 +37,28 @@ people are saved to `.data/store.json`. The Check-In page needs BigQuery credent
 
 ## Access
 
-| Role | Sees |
+Access is per page. On **People** an admin adds someone by email, picks a role, and ticks
+the pages they can open. The role only pre-fills the boxes:
+
+| Role | Starts with |
 |---|---|
-| Admin | Every menu, plus Admin |
-| Executive | Every reporting menu |
-| Manager | Only the menus ticked for them |
-| Staff | Projects & Tasks, plus any menus ticked |
-| Floor staff | Only the Time Off calendar |
+| Staff | Time Off · External only |
+| Manager | Overview, Open Projects, Athletics, Time Off · Internal + External |
+| Executive | Overview, Open Projects, Check-In, Athletics, Time Off · Internal + External |
+| Admin | Everything, plus People and Settings |
 
-Everyone except Floor staff sees Projects & Tasks and Completed. Only people added on the
-Admin page (or in `ADMIN_EMAILS`) can sign in, and only admins can change that list.
+Whoever has Time Off · Internal also gets External. Only people on the People page (or in
+`ADMIN_EMAILS`) can sign in. Records saved before per-page access keep exactly what they
+had until an admin saves them again.
 
-### App Settings (admins)
+**Enforced on the server.** Every page and server action calls `requirePage(key)`
+(`lib/access.ts`): signed out goes to sign-in, a page someone wasn't given (or a module
+that's off) is a 404. `npm run build` runs `npm run check:access` first, which fails if any
+page, server action or API route skips that check. The menu only mirrors it.
 
-Things that used to live in code or server config are changed on **App Settings**: the
+### Settings (admins)
+
+Things that used to live in code or server config are changed on **Settings**: which modules are on, the
 Gmail the app sends from (with a Google app password, stored write-only), the kinds of
 time off, the longest request, how far back staff can log days, which time-off emails go
 out, and a quick way to add another admin. `SMTP_URL` still works as a fallback.
@@ -51,8 +67,8 @@ out, and a quick way to add another admin. `SMTP_URL` still works as a fallback.
 
 - **Google** works for any Google account.
 - **Email me a sign-in link** works for any other address (Yahoo, iCloud, Outlook...). It
-  appears once a sending email is set on App Settings, since the app has to send it. Links work once,
-  for an hour, and are only sent to emails on the Admin page.
+  appears once a sending email is set on Settings, since the app has to send it. Links work once,
+  for an hour, and are only sent to emails on the People page.
 
 ## Time Off
 
@@ -62,11 +78,11 @@ the time-off Google Form. The app is now the source of record.
 - **Time Off** (everyone): a month calendar where other people's days off show as
   *Not available* with no names, plus holidays and your own requests. Staff request time
   off here and get an email when it's approved or not.
-- **Time Off Manager** (admins, executives, and anyone ticked for it): the same calendar
+- **Time Off (Internal)** (admins, executives, and anyone ticked for it): the same calendar
   with names, requests waiting for approval (with who else is out then), upcoming time
   off, totals per person by year, the floor staff roster and holidays. Managers get an
   email for each new request.
-- **One-time import:** Admins upload `time-off-import.json` on Time Off Manager → Import.
+- **One-time import:** Admins upload `time-off-import.json` on Time Off (Internal) → Import.
   That file holds staff names, emails and phone numbers, so it lives in the project
   folder and is **never committed** to this public repo. Running it again replaces only
   the imported rows.
@@ -79,4 +95,4 @@ the time-off Google Form. The app is now the source of record.
 - **My work** shows your items, **Team** shows everyone's grouped by person.
 - **Private** items are visible only to their owners and admins.
 - **Watch** a project to get an email on each update or status change (needs `SMTP_URL`).
-- Owners are matched by the person's name on the Admin page, so use the same first name.
+- Owners are matched by the person's name on the People page, so use the same first name.

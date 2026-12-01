@@ -6,7 +6,7 @@ import { sendNewMemberAlerts } from "@/lib/athleticsAlerts";
 export const dynamic = "force-dynamic";
 
 // Called by the ABC import (GitHub Actions) right after it refreshes members each morning.
-// It sends the job key from App Settings › Scheduled jobs as a bearer token.
+// It sends the job key from Settings › Scheduled jobs as a bearer token.
 export async function POST(req: Request) {
   const { jobKey } = await getSettings();
   const given = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");

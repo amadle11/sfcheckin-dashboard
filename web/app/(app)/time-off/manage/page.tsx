@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { requireMenu } from "@/lib/access";
+import { requirePage } from "@/lib/access";
+import ViewSwitch from "@/components/ViewSwitch";
 import MonthCalendar, { type DayChip } from "@/components/MonthCalendar";
 import {
   addDays, covers, fmtDay, fmtRange, loadTimeOff, monthLabel, monthWeeks, overlaps, parseMonth, shiftMonth, today, totalsByPerson,
@@ -11,7 +12,7 @@ import {
 } from "../actions";
 import { store } from "@/lib/store";
 
-export const metadata = { title: "Time Off Manager · Signature Fitness" };
+export const metadata = { title: "Time Off · Signature Fitness" };
 
 const TABS = [
   { key: "calendar", label: "Calendar" },
@@ -34,7 +35,7 @@ export default async function TimeOffManagerPage({
 }: {
   searchParams: Promise<{ month?: string; tab?: string; year?: string; imported?: string; error?: string }>;
 }) {
-  const user = await requireMenu("time-off-manage");
+  const user = await requirePage("time-off-manage");
   const isAdmin = user.role === "admin";
   const sp = await searchParams;
   const month = parseMonth(sp.month);
@@ -58,10 +59,14 @@ export default async function TimeOffManagerPage({
     <>
       <div className="page-head">
         <div>
-          <div className="eyebrow">Managers</div>
-          <h1>Time Off Manager</h1>
-          <div className="muted">Who is out, with names. Staff see the same days as &quot;Not available&quot; on <Link href={`/time-off?month=${month}`}>Time Off</Link>.</div>
+          <h1>Time Off</h1>
+          <div className="muted">Internal · names and approvals</div>
         </div>
+        <div className="row head-actions">
+        <ViewSwitch items={[
+          { href: `/time-off/manage?month=${month}`, label: "Internal", active: true },
+          { href: `/time-off?month=${month}`, label: "External", active: false },
+        ]} />
         <details className="add">
           <summary className="btn primary">+ Add time off</summary>
           <div className="card pop">
@@ -88,6 +93,7 @@ export default async function TimeOffManagerPage({
             </form>
           </div>
         </details>
+        </div>
       </div>
 
       {sp.error && <div className="notice">{sp.error}</div>}
@@ -148,7 +154,6 @@ export default async function TimeOffManagerPage({
               </div>
             );
           })}
-          <p className="small muted" style={{ marginBottom: 0 }}>The person gets an email with the decision when email is set up.</p>
         </div>
       )}
 
@@ -260,7 +265,7 @@ function TotalsTab({ requests, year, month }: { requests: TimeOffRequest[]; year
           {years.map((y) => <Link key={y} className={`btn small ${y === year ? "primary" : ""}`} href={`?tab=totals&month=${month}&year=${y}`}>{y}</Link>)}
         </div>
       </div>
-      <p className="small muted">Approved days off, counted by start date like the old Summary tab.</p>
+      <p className="small muted">Approved days, by start date.</p>
       {rows.length === 0 ? <div className="empty">No time off in {year}.</div> : (
         <table className="totals">
           <thead><tr><th>Name</th><th>Days off</th>{typeCols.map((t) => <th key={t}>{t}</th>)}<th>Requests</th><th>Approved</th><th>Rejected</th><th>Waiting</th></tr></thead>
@@ -290,10 +295,7 @@ async function StaffTab({ isAdmin, staff, requests, now }: { isAdmin: boolean; s
   const canSignIn = (email?: string) => !!email && users.some((u) => u.email === email && u.active);
   return (
     <div className="card table-wrap">
-      <h2>Floor staff ({staff.length})</h2>
-      <p className="small muted" style={{ marginTop: -4 }}>
-        The roster from the old Resources tab. {isAdmin ? "\"Allow sign-in\" adds them on the Admin page as Floor staff, who only see the Time Off calendar." : "Admins can let people sign in from here."}
-      </p>
+      <h2>Staff roster ({staff.length})</h2>
       <table>
         <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Next time off</th>{isAdmin && <th>Sign-in</th>}<th></th></tr></thead>
         <tbody>

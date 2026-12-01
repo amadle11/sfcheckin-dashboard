@@ -3,7 +3,7 @@ import { query, num, PROJECT, type Row } from "./bigquery";
 import type { AthleticsSettings } from "./types";
 
 // Athletics members: the ABC members whose membership type an admin marked as Athletics on
-// App Settings, with their check-ins. Read-only; notes about each person live in the app's store.
+// Settings, with their check-ins. Read-only; notes about each person live in the app's store.
 
 const M = `\`${PROJECT}.checkInData.members\``;
 const RAW = `\`${PROJECT}.checkInData.checkins_raw\``;
@@ -121,6 +121,20 @@ export async function recentAthleticsCheckins(a: AthleticsSettings, limit = 40):
   return rows.map((r) => ({ memberId: String(r.member_id), name: String(r.name || "Unknown"), at: String(r.at) }));
 }
 
+/** Athletics check-ins per week for the last 12 weeks (Monday start), with distinct members. */
+export async function athleticsWeekly(a: AthleticsSettings): Promise<{ week: string; checkins: number; members: number }[]> {
+  const rows = await query(`
+    WITH ${ATH},
+    weeks AS (SELECT w FROM UNNEST(GENERATE_DATE_ARRAY(DATE_SUB(DATE_TRUNC(${TODAY}, WEEK(MONDAY)), INTERVAL 11 WEEK), DATE_TRUNC(${TODAY}, WEEK(MONDAY)), INTERVAL 1 WEEK)) w),
+    c AS (
+      SELECT DATE_TRUNC(c.checkin_date, WEEK(MONDAY)) AS w, c.member_id
+      FROM ${CHECKINS(`DATE_SUB(DATE_TRUNC(${TODAY}, WEEK(MONDAY)), INTERVAL 11 WEEK)`)} c JOIN ath USING (member_id)
+    )
+    SELECT FORMAT_DATE('%Y-%m-%d', weeks.w) AS week, COUNT(c.member_id) AS checkins, COUNT(DISTINCT c.member_id) AS members
+    FROM weeks LEFT JOIN c USING (w) GROUP BY week ORDER BY week`, matchParams(a));
+  return rows.map((r) => ({ week: String(r.week), checkins: num(r.checkins), members: num(r.members) }));
+}
+
 // ------------------------------------------------------------------ one member
 
 export interface AthleticsMember extends AthleticsMemberRow {
@@ -189,7 +203,7 @@ export async function memberVisits(memberId: string): Promise<MemberVisits> {
 
 // ------------------------------------------------------------------ settings + alerts
 
-/** Every membership type in ABC with its member counts, for the picker on App Settings. */
+/** Every membership type in ABC with its member counts, for the picker on Settings. */
 export async function membershipTypes(): Promise<{ type: string; active: number; total: number }[]> {
   const rows = await query(`
     SELECT membership_type AS t, COUNTIF(${ACTIVE}) AS active, COUNT(*) AS total

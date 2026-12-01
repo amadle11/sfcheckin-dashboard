@@ -43,7 +43,7 @@ gcloud projects add-iam-policy-binding sigfit --member=serviceAccount:$SA --role
 
 1. In the console, open **Google Auth Platform → Branding** and fill in the app name
    ("Sig Fit Reporting") and support email. Under **Audience**, pick **External** and
-   publish the app (only people you add on the Admin page can get in anyway).
+   publish the app (only people you add on the People page can get in anyway).
 2. Open **Clients → Create client → Web application**. Leave the redirect URI empty for
    now and copy the **Client ID** and **Client secret**.
 
@@ -107,11 +107,11 @@ Re-run the `gcloud run deploy` command from step 4 after merging changes.
 
 ## Athletics new-member emails
 
-The Athletics page needs no setup beyond picking the memberships on **App Settings › Athletics
+The Athletics page needs no setup beyond picking the memberships on **Settings › Athletics
 members**. For the morning new-member emails:
 
-1. On **App Settings › Athletics members**, add the people to email and tick **Send new-member emails**.
-2. On **App Settings › Scheduled jobs**, click **Make a key**.
+1. On **Settings › Athletics members**, add the people to email and tick **Send new-member emails**.
+2. On **Settings › Scheduled jobs**, click **Make a key**.
 3. In GitHub, open the repository's **Settings › Secrets and variables › Actions** and add
    `APP_URL` (the app's address) and `APP_JOB_KEY` (the key from step 2).
 

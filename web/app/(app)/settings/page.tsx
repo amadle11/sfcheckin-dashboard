@@ -1,23 +1,24 @@
 import Link from "next/link";
-import { requireMenu } from "@/lib/access";
+import { canSee, isEnabled, requirePage } from "@/lib/access";
+import { SECTIONS, TOGGLEABLE } from "@/lib/pages";
 import { store } from "@/lib/store";
 import { getSettings, mailConfig } from "@/lib/settings";
-import { makeJobKey, runAthleticsAlerts, saveAthleticsSettings, saveMail, saveTimeOffSettings, sendTest } from "./actions";
+import { makeJobKey, runAthleticsAlerts, saveAthleticsSettings, saveMail, saveModules, saveTimeOffSettings, sendTest } from "./actions";
 import { membershipTypes } from "@/lib/athletics";
 import { saveUser } from "../admin/actions";
 
-export const metadata = { title: "App Settings · Signature Fitness" };
+export const metadata = { title: "Settings · Signature Fitness" };
 
 // Things that used to be hardcoded, so admins can change them without a code change.
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; tested?: string; error?: string; ran?: string }> }) {
-  await requireMenu("settings");
+  await requirePage("settings");
   const sp = await searchParams;
   const [settings, mail, users, abcTypes] = await Promise.all([
     getSettings(), mailConfig(), (await store()).listUsers(),
     membershipTypes().catch((err) => { console.error("[settings] membership types", err); return null; }),
   ]);
   const ath = settings.athletics;
-  const athUsers = users.filter((u) => u.active && (u.role === "admin" || u.role === "executive" || u.menus.includes("athletics")));
+  const athUsers = users.filter((u) => u.active && canSee(u, "athletics", settings));
   const admins = users.filter((u) => u.role === "admin" && u.active).sort((a, b) => a.name.localeCompare(b.name));
   const t = settings.timeOff;
 
@@ -25,9 +26,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     <>
       <div className="page-head">
         <div>
-          <div className="eyebrow">Admins only</div>
-          <h1>App Settings</h1>
-          <div className="muted">Change how the app works here. Nothing on this page needs a code change.</div>
+          <h1>Settings</h1>
+          <div className="muted">Admins only</div>
         </div>
       </div>
 
@@ -37,11 +37,29 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {sp.tested && <div className="notice good">Test email sent to {sp.tested}. Check that inbox.</div>}
 
       <div className="grid grid-2 settings">
+        <div className="card" id="modules" style={{ gridColumn: "1 / -1" }}>
+          <h2>Modules</h2>
+          <form action={saveModules}>
+            <div className="modules">
+              {SECTIONS.filter((s) => s.key !== "admin" || TOGGLEABLE.some((p) => p.section === "admin")).map((s) => (
+                <fieldset key={s.key}>
+                  <legend>{s.label}</legend>
+                  {TOGGLEABLE.filter((p) => p.section === s.key).map((p) => (
+                    <label key={p.key} className="switch-row">
+                      <input type="checkbox" name="on" value={p.key} defaultChecked={isEnabled(p, settings)} />
+                      <span className="toggle" aria-hidden />
+                      <span>{p.key === "time-off" ? "Time Off · External" : p.key === "time-off-manage" ? "Time Off · Internal" : p.label}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+            </div>
+            <div className="row form-foot"><span className="small muted">Off = hidden for everyone. Nothing is deleted.</span><button className="btn primary" type="submit">Save</button></div>
+          </form>
+        </div>
+
         <div className="card">
-          <h2>Who controls sign-in</h2>
-          <p className="small muted" style={{ marginTop: -4 }}>
-            Admins decide which emails can sign in and what each person sees. Everyone else just uses the app.
-          </p>
+          <h2>Admins</h2>
           <table>
             <tbody>
               {admins.map((a) => (
@@ -60,23 +78,20 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <button className="btn primary small" type="submit">Make admin</button>
           </form>
           <p className="small muted" style={{ marginBottom: 0 }}>
-            Everyone else is added on <Link href="/admin">Admin</Link>, where you can also remove an admin.
+            Everyone else: <Link href="/admin">People</Link>.
           </p>
         </div>
 
         <div className="card" id="email">
-          <h2>Sending email</h2>
+          <h2>Email</h2>
           <div className="row" style={{ marginBottom: 10 }}>
             <span className={`pill ${mail ? "approved" : "pending"}`}>{mail ? "On" : "Not set up"}</span>
             <span className="small muted">
-              {mail ? `Sending as ${mail.from}${mail.source === "env" ? " (from the server setup)" : ""}` : "Sign-in links and time-off emails are off until this is set."}
+              {mail ? `Sending as ${mail.from}${mail.source === "env" ? " (server setup)" : ""}` : "Sign-in links and notifications are off."}
             </span>
           </div>
           <p className="small muted">
-            Used for sign-in links (for staff without a Google account), new time-off requests, and approvals. Use a Gmail
-            account with an{" "}
-            <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">app password</a> (Google
-            asks for 2-step verification first).
+            A Gmail with an <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">app password</a>.
           </p>
           <form action={saveMail}>
             <div className="field">
@@ -114,7 +129,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <div className="field">
               <label htmlFor="types">Kinds of time off</label>
               <textarea id="types" name="types" defaultValue={t.types.join("\n")} style={{ minHeight: 90 }} />
-              <div className="small muted">One per line. The first one shows in red on the manager calendar.</div>
+              <div className="small muted">One per line.</div>
             </div>
             <div className="form-grid two">
               <div className="field">
@@ -133,7 +148,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <button className="btn primary" type="submit">Save</button>
           </form>
           <p className="small muted" style={{ marginBottom: 0 }}>
-            Holidays and the staff roster are on <Link href="/time-off/manage?tab=holidays">Time Off Manager</Link>.
+            Holidays and roster: <Link href="/time-off/manage?tab=holidays">Time Off</Link>.
           </p>
         </div>
 
@@ -161,15 +176,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <div className="field">
               <label htmlFor="nameContains">Also count any membership whose name contains</label>
               <input id="nameContains" name="nameContains" type="text" defaultValue={ath.nameContains.join(", ")} placeholder="Athletic" />
-              <div className="small muted">Comma-separated. Catches new Athletics memberships added in ABC later. Leave blank to use only the boxes above.</div>
+              <div className="small muted">Comma-separated. Catches new memberships added in ABC later.</div>
             </div>
             <div className="form-grid two">
               <div className="field">
                 <label htmlFor="alertEmails">Email these people when a new Athletics member joins</label>
                 <textarea id="alertEmails" name="alertEmails" defaultValue={ath.alertEmails.join("\n")} placeholder="One email per line" style={{ minHeight: 90 }} />
                 <div className="small muted">
-                  The email links to the member&apos;s page. To open it they also need Athletics access on <Link href="/admin">Admin</Link>
-                  {athUsers.length > 0 && <> (has it now: {athUsers.map((u) => u.name).join(", ")})</>}.
+                  Recipients need Athletics access to open the link{athUsers.length > 0 && <> (has it: {athUsers.map((u) => u.name).join(", ")})</>}.
                 </div>
               </div>
               <div className="field">
@@ -178,9 +192,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <input type="checkbox" name="alertsOn" defaultChecked={ath.alertsOn} /> Send new-member emails
                 </label>
                 <p className="small muted">
-                  Checked each morning after ABC members refresh (about 4 AM), so an email can arrive up to a day after someone signs.
+                  Checked each morning after the ABC refresh.
                   {ath.alertsOn && ath.alertsFrom && <> Covers members who joined on or after {new Date(ath.alertsFrom + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.</>}
-                  {!mail && <> Needs <a href="#email">Sending email</a> set up first.</>}
+                  {!mail && <> Needs <a href="#email">Email</a> set up first.</>}
                 </p>
               </div>
             </div>
@@ -196,8 +210,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="card" id="jobs" style={{ gridColumn: "1 / -1" }}>
           <h2>Scheduled jobs</h2>
           <p className="small muted" style={{ marginTop: -4 }}>
-            The ABC import on GitHub uses this key to ask the app to send new-member emails after each morning&apos;s refresh.
-            Put it in the repository&apos;s Actions secrets as <code>APP_JOB_KEY</code>, with <code>APP_URL</code> set to this app&apos;s address.
+            GitHub Actions secret <code>APP_JOB_KEY</code> (with <code>APP_URL</code>).
           </p>
           {settings.jobKey ? <div className="keybox">{settings.jobKey}</div> : <p className="small">No key yet.</p>}
           <form action={makeJobKey} style={{ marginTop: 10 }}>

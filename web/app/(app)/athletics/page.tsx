@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { requireMenu } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import { getSettings } from "@/lib/settings";
 import {
-  athleticsMembers, athleticsSummary, isConfigured, recentAthleticsCheckins, type AthleticsMemberRow, type CheckinRow,
+  athleticsMembers, athleticsSummary, athleticsWeekly, isConfigured, recentAthleticsCheckins, type AthleticsMemberRow, type CheckinRow,
 } from "@/lib/athletics";
 import { daysAgo, fmtDay, fmtTime, initials, relDay } from "@/lib/athleticsFormat";
 import { DataError } from "@/components/Kpi";
+import { GroupedBars } from "@/components/Charts";
+import { shortDate } from "@/lib/dates";
 
 export const metadata = { title: "Athletics · Signature Fitness" };
 
@@ -13,7 +15,7 @@ const n = (v: number) => v.toLocaleString("en-US");
 const NEW_DAYS = 14;
 
 export default async function AthleticsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const user = await requireMenu("athletics");
+  const user = await requirePage("athletics");
   const q = ((await searchParams).q ?? "").trim().slice(0, 60);
   const { athletics: a } = await getSettings();
   const isAdmin = user.role === "admin";
@@ -21,9 +23,9 @@ export default async function AthleticsPage({ searchParams }: { searchParams: Pr
   const head = (sub?: React.ReactNode) => (
     <div className="page-head">
       <div>
-        <div className="eyebrow">Members</div>
+        <div className="crumb"><Link href="/checkin">Check-In</Link> /</div>
         <h1>Athletics</h1>
-        <div className="muted">{sub ?? "From ABC"}</div>
+        <div className="muted">{sub ?? "ABC"}</div>
       </div>
       {isConfigured(a) && (
         <form className="row ath-search" role="search">
@@ -39,14 +41,11 @@ export default async function AthleticsPage({ searchParams }: { searchParams: Pr
       <>
         {head()}
         <div className="card ath-setup">
-          <h2>Pick the Athletics memberships</h2>
-          <p className="muted" style={{ marginTop: 0 }}>
-            The app needs to know which ABC membership types count as Athletics before it can list anyone.
-          </p>
+          <h2>Choose the Athletics memberships</h2>
           {isAdmin ? (
-            <Link className="btn primary" href="/settings#athletics">Choose on App Settings</Link>
+            <Link className="btn primary" href="/settings#athletics">Open Settings</Link>
           ) : (
-            <p className="small muted" style={{ margin: 0 }}>An admin sets this on App Settings.</p>
+            <p className="small muted" style={{ margin: 0 }}>An admin needs to set this up in Settings.</p>
           )}
         </div>
       </>
@@ -55,19 +54,20 @@ export default async function AthleticsPage({ searchParams }: { searchParams: Pr
 
   let data;
   try {
-    data = await Promise.all([athleticsSummary(a), athleticsMembers(a, q), recentAthleticsCheckins(a)]);
+    data = await Promise.all([athleticsSummary(a), athleticsMembers(a, q), recentAthleticsCheckins(a), athleticsWeekly(a)]);
   } catch (err) {
     console.error("[athletics] BigQuery error", err);
     return (<>{head()}<DataError what="Athletics members" /></>);
   }
-  const [s, members, checkins] = data;
+  const [s, members, checkins, weekly] = data;
+  const weekRows = weekly.map((w) => ({ week: shortDate(w.week), checkins: w.checkins, members: w.members }));
   const updated = s.loadedAt
     ? new Date(s.loadedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })
     : null;
 
   return (
     <>
-      {head(<>From ABC · members refresh each morning, check-ins hourly{updated && <> · members loaded {updated}</>}</>)}
+      {head(<>ABC{updated && <> · updated {updated}</>}</>)}
 
       {!q && (
         <div className="grid grid-4 stat-row">
@@ -79,18 +79,30 @@ export default async function AthleticsPage({ searchParams }: { searchParams: Pr
           <div className="card stat">
             <div className="label">Active members</div>
             <div className="value">{n(s.active)}</div>
-            <div className="small muted">{n(s.total)} Athletics records in ABC</div>
+            <div className="small muted">{n(s.total)} all time</div>
           </div>
           <div className="card stat">
             <div className="label">In this week</div>
             <div className="value">{n(s.in7)}</div>
-            <div className="small muted">active members who checked in, last 7 days</div>
+            <div className="small muted">checked in, last 7 days</div>
           </div>
           <div className="card stat">
             <div className="label">Not in this week</div>
             <div className="value">{n(Math.max(0, s.active - s.in7))}</div>
-            <div className="small muted">active members with no check-in in 7 days</div>
+            <div className="small muted">no check-in, last 7 days</div>
           </div>
+        </div>
+      )}
+
+      {!q && (
+        <div className="card stat-row">
+          <div className="card-head">
+            <h3>Weekly check-ins</h3>
+          </div>
+          <GroupedBars rows={weekRows} x="week" height={220} series={[
+            { key: "checkins", label: "Check-ins", color: "#141414" },
+            { key: "members", label: "Members", color: "#ed1b2f" },
+          ]} />
         </div>
       )}
 

@@ -1,15 +1,15 @@
-import { requireMenu } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import { memberSummary, pastDueByType, pastDueTrend } from "@/lib/members";
 import { Kpi } from "@/components/Kpi";
 import { TrendLine } from "@/components/Charts";
 
-export const metadata = { title: "Billing · Sig Fit Reporting" };
+export const metadata = { title: "Billing · Signature Fitness" };
 
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
 const usd = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 export default async function BillingPage() {
-  await requireMenu("billing");
+  await requirePage("billing");
   let data;
   try {
     data = await Promise.all([memberSummary(), pastDueByType(), pastDueTrend()]);

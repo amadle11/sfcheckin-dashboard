@@ -29,5 +29,5 @@ export const SOURCES: Source[] = [
   { area: "Juice Bar", name: "Fuel Chef Invoices", today: "Sheet", abc: "No", phase: 6 },
   { area: "Juice Bar", name: "Meal Inventory", today: "Sheet", abc: "No", phase: 6 },
   { area: "Staff", name: "SF Time-Off Calendar", today: "Replaced by the Time Off page (app is the source)", abc: "No", phase: 6 },
-  { area: "Staff", name: "INTERNAL SF Floor Staff Time-Off", today: "Replaced by Time Off Manager (app is the source)", abc: "No", phase: 6 },
+  { area: "Staff", name: "INTERNAL SF Floor Staff Time-Off", today: "Replaced by Time Off (Internal) (app is the source)", abc: "No", phase: 6 },
 ];

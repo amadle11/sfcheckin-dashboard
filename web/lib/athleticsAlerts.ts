@@ -4,9 +4,9 @@ import { store } from "./store";
 import { sendMail } from "./notify";
 import { athleticsJoinedSince, isConfigured, type NewMember } from "./athletics";
 
-// Emails the people on App Settings › Athletics when someone new joins an Athletics membership.
+// Emails the people on Settings › Athletics when someone new joins an Athletics membership.
 // The scheduled ABC import calls this after it refreshes members each morning; admins can also
-// run it from App Settings. Each member is only ever emailed about once.
+// run it from Settings. Each member is only ever emailed about once.
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const fmtDay = (d: string | null) =>
@@ -36,7 +36,7 @@ export async function sendNewMemberAlerts(baseUrl?: string): Promise<AlertRun> {
   const link = (m: NewMember) => (root ? `${root}/athletics/${encodeURIComponent(m.memberId)}` : "");
   const msg = fresh.length === 1 ? single(fresh[0], link(fresh[0])) : digest(fresh, link, root);
   const ok = await sendMail({ ...msg, to: a.alertEmails });
-  if (!ok) return { sent: 0, names: [], skipped: "The email didn't send. Check Sending email on App Settings." };
+  if (!ok) return { sent: 0, names: [], skipped: "The email didn't send. Check Email on Settings." };
 
   const sentAt = new Date().toISOString();
   await Promise.all(fresh.map((m) => s.saveMemberAlert({ memberId: m.memberId, signDate: m.signDate, sentAt, sentTo: a.alertEmails })));

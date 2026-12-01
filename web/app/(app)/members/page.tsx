@@ -1,4 +1,4 @@
-import { requireMenu } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import {
   activeTrend, byAgeBand, byMembershipType, bySource, byStatus, byZip, ghostMembers, joinsVsEnded, lookupMembers,
   memberSummary, type MemberRow,
@@ -8,7 +8,7 @@ import { Kpi } from "@/components/Kpi";
 import { Bars, GroupedBars, TrendLine } from "@/components/Charts";
 import { CountTable } from "@/components/CountTable";
 
-export const metadata = { title: "Members · Sig Fit Reporting" };
+export const metadata = { title: "Members · Signature Fitness" };
 
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
 const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
@@ -52,7 +52,7 @@ function NotReady({ err }: { err: unknown }) {
 }
 
 export default async function MembersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  await requireMenu("members");
+  await requirePage("members");
   const q = ((await searchParams).q ?? "").trim().slice(0, 60);
 
   let data;

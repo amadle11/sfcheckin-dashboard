@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireMenu } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import { newId, store } from "@/lib/store";
 import { validMemberId } from "@/lib/athleticsFormat";
 
@@ -11,7 +11,7 @@ const text = (form: FormData) => String(form.get("text") ?? "").replace(/\r\n/g,
 const page = (memberId: string) => `/athletics/${encodeURIComponent(memberId)}`;
 
 export async function addNote(form: FormData) {
-  const user = await requireMenu("athletics");
+  const user = await requirePage("athletics");
   const memberId = String(form.get("memberId") ?? "");
   if (!validMemberId(memberId)) redirect("/athletics");
   const body = text(form);
@@ -26,7 +26,7 @@ export async function addNote(form: FormData) {
 
 /** Only the person who wrote a note, or an admin, can change or remove it. */
 async function ownNote(form: FormData) {
-  const user = await requireMenu("athletics");
+  const user = await requirePage("athletics");
   const s = await store();
   const note = await s.getMemberNote(String(form.get("id") ?? ""));
   if (!note) redirect("/athletics");

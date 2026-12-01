@@ -1,8 +1,8 @@
-import Link from "next/link";
-import { requireMenu } from "@/lib/access";
+import { getAccess, requirePage } from "@/lib/access";
+import ViewSwitch from "@/components/ViewSwitch";
 import MonthCalendar, { type DayChip } from "@/components/MonthCalendar";
 import {
-  addDays, canManageTimeOff, covers, fmtDay, fmtRange, isMine, loadTimeOff, monthLabel, monthWeeks, parseMonth, shiftMonth, today,
+  addDays, covers, fmtDay, fmtRange, isMine, loadTimeOff, monthLabel, monthWeeks, parseMonth, shiftMonth, today,
 } from "@/lib/timeOff";
 import { TIME_OFF_STATUS_LABEL } from "@/lib/types";
 import { getSettings } from "@/lib/settings";
@@ -13,11 +13,12 @@ export const metadata = { title: "Time Off · Signature Fitness" };
 // The staff calendar (was the "SF Time-Off Calendar" sheet). Other people's time off shows
 // as "Not available" with no names; your own shows as yours.
 export default async function TimeOffPage({ searchParams }: { searchParams: Promise<{ month?: string; sent?: string; error?: string }> }) {
-  const user = await requireMenu("time-off");
+  const user = await requirePage("time-off");
   const sp = await searchParams;
   const month = parseMonth(sp.month);
   const now = today();
-  const [{ requests, holidays }, settings] = await Promise.all([loadTimeOff(), getSettings()]);
+  const [{ requests, holidays }, settings, access] = await Promise.all([loadTimeOff(), getSettings(), getAccess()]);
+  const manager = !!access?.can("time-off-manage");
   const types = settings.timeOff.types;
   const weeks = monthWeeks(month);
 
@@ -48,15 +49,19 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
     <>
       <div className="page-head">
         <div>
-          <div className="eyebrow">Floor staff</div>
           <h1>Time Off</h1>
-          <div className="muted">Days marked <b>Not available</b> are already taken by someone else. Pick other days if you can.</div>
+          <div className="muted">{manager ? "External · what staff see" : "Not available = someone is already off"}</div>
         </div>
-        {canManageTimeOff(user) && <Link className="btn" href={`/time-off/manage?month=${month}`}>Open Time Off Manager →</Link>}
+        {manager && (
+          <ViewSwitch items={[
+            { href: `/time-off/manage?month=${month}`, label: "Internal", active: false },
+            { href: `/time-off?month=${month}`, label: "External", active: true },
+          ]} />
+        )}
       </div>
 
       {sp.error && <div className="notice">{sp.error}</div>}
-      {sp.sent && <div className="notice good">Request sent. A manager will approve it, and you&apos;ll get an email when they do.</div>}
+      {sp.sent && <div className="notice good">Request sent. You&apos;ll get an email when it&apos;s decided.</div>}
 
       <div className="to-layout">
         <div className="card cal-card">
@@ -149,7 +154,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
 
           {nextHoliday && (
             <div className="card next-holiday">
-              <div className="eyebrow">Next holiday</div>
+              <div className="label">Next holiday</div>
               <div className="nh-name">{nextHoliday.name}</div>
               <div className="muted">{fmtDay(nextHoliday.date, { weekday: "long", month: "long", day: "numeric" })}</div>
             </div>

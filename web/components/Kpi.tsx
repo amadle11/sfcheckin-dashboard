@@ -1,31 +1,33 @@
+import Link from "next/link";
+
 export function pct(now: number, before: number): number | null {
   if (!before) return null;
   return ((now - before) / before) * 100;
 }
 
-export function Kpi({ label, value, change, note }: { label: string; value: string; change?: number | null; note?: string }) {
-  return (
-    <div className="card kpi">
+export const n = (v: number) => Math.round(v).toLocaleString("en-US");
+
+export function Kpi({ label, value, change, note, href, accent }: {
+  label: string; value: string; change?: number | null; note?: string; href?: string; accent?: boolean;
+}) {
+  const body = (
+    <>
       <div className="label">{label}</div>
       <div className="value">{value}</div>
-      {change != null && (
-        <div className={`delta ${change >= 0 ? "up" : "down"}`}>
-          {change >= 0 ? "▲" : "▼"} {Math.abs(change).toFixed(1)}%{note && <span className="muted"> {note}</span>}
-        </div>
-      )}
-      {change == null && note && <div className="delta muted">{note}</div>}
-    </div>
+      <div className="delta">
+        {change != null && <span className={change >= 0 ? "up" : "down"}>{change >= 0 ? "▲" : "▼"} {Math.abs(change).toFixed(1)}%</span>}
+        {note && <span className="muted">{note}</span>}
+      </div>
+    </>
   );
+  const cls = `card kpi${accent ? " accent" : ""}`;
+  return href ? <Link href={href} className={`${cls} link`}>{body}</Link> : <div className={cls}>{body}</div>;
 }
 
 export function DataError({ what }: { what: string }) {
   return (
-    <div className="card">
-      <h3>Can&apos;t load {what} right now</h3>
-      <p className="small muted" style={{ margin: 0 }}>
-        The app couldn&apos;t reach BigQuery. If this keeps happening, check that the app&apos;s service account can read the
-        <code> sigfit.checkInData</code> dataset (see web/DEPLOY.md).
-      </p>
+    <div className="card data-error">
+      <b>Can&apos;t load {what}.</b> <span className="muted">BigQuery didn&apos;t answer. Try again in a minute.</span>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireMenu } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import { store, newId } from "@/lib/store";
 import { canEdit, canView } from "@/lib/projects";
 import { notifyWatchers } from "@/lib/notify";
@@ -23,7 +23,7 @@ function refresh(id?: string) {
 }
 
 async function loadEditable(id: string): Promise<{ user: AppUser; item: Item }> {
-  const user = await requireMenu("projects");
+  const user = await requirePage("projects");
   const item = await (await store()).getItem(id);
   if (!item || !canView(user, item)) redirect("/projects");
   if (!canEdit(user, item)) throw new Error("Only owners or an admin can change this item.");
@@ -37,7 +37,7 @@ async function watchersFor(ownerNames: string[], creator: string): Promise<strin
 }
 
 export async function createItem(form: FormData) {
-  const user = await requireMenu("projects");
+  const user = await requirePage("projects");
   const s = await store();
   const title = str(form.get("title"), 200);
   if (!title) return;
@@ -129,7 +129,7 @@ export async function postUpdate(form: FormData) {
 }
 
 export async function toggleWatch(form: FormData) {
-  const user = await requireMenu("projects");
+  const user = await requirePage("projects");
   const s = await store();
   const item = await s.getItem(str(form.get("id")));
   if (!item || !canView(user, item)) return;
@@ -140,7 +140,7 @@ export async function toggleWatch(form: FormData) {
 
 /** Swap the order of two items (the arrows on My work and Team). */
 export async function swapRank(form: FormData) {
-  const user = await requireMenu("projects");
+  const user = await requirePage("projects");
   const s = await store();
   const a = await s.getItem(str(form.get("a")));
   const b = await s.getItem(str(form.get("b")));

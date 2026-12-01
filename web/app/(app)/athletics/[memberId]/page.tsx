@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireMenu } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import { getSettings } from "@/lib/settings";
 import { store } from "@/lib/store";
 import { athleticsMember, memberVisits } from "@/lib/athletics";
@@ -19,7 +19,7 @@ const TABS = [
 export default async function AthleticsMemberPage({
   params, searchParams,
 }: { params: Promise<{ memberId: string }>; searchParams: Promise<{ tab?: string }> }) {
-  const user = await requireMenu("athletics");
+  const user = await requirePage("athletics");
   const memberId = decodeURIComponent((await params).memberId);
   if (!validMemberId(memberId)) notFound();
   const wanted = (await searchParams).tab;
@@ -43,7 +43,6 @@ export default async function AthleticsMemberPage({
       <header className="mhead">
         <span className={`avatar xl${joinedAgo != null && joinedAgo <= 14 ? " new" : ""}`} aria-hidden>{initials(m.name)}</span>
         <div className="mhead-main">
-          <div className="eyebrow">Athletics member</div>
           <h1>{m.name}</h1>
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             <span className="pill">{m.type}</span>
@@ -77,7 +76,7 @@ export default async function AthleticsMemberPage({
             <input type="hidden" name="memberId" value={m.memberId} />
             <label htmlFor="note-text"><h3>Add a note</h3></label>
             <textarea id="note-text" name="text" required maxLength={4000}
-              placeholder="Goals, injuries, schedule, how they found us, anything worth remembering about this person." />
+              placeholder="Goals, injuries, schedule…" />
             <div className="row" style={{ justifyContent: "space-between" }}>
               <span className="small muted">Only people with Athletics access can see notes.</span>
               <button className="btn primary" type="submit">Save note</button>

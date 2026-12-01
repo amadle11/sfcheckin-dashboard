@@ -8,8 +8,8 @@ export default async function NoAccess({ searchParams }: { searchParams: Promise
         <img src="/sfLogo.png" alt="" />
         <h1>No access yet</h1>
         <p className="muted">
-          {email ? <><b>{email}</b> isn&apos;t</> : "This account isn't"} set up for Sig Fit Reporting. Ask an admin to add
-          you on the Admin page, then sign in again.
+          {email ? <><b>{email}</b> isn&apos;t</> : "This account isn't"} set up for Signature Fitness. Ask an admin to add
+          you on the People page, then sign in again.
         </p>
         <Link className="btn" href="/signin">Back to sign-in</Link>
       </div>

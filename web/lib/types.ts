@@ -1,12 +1,18 @@
+/** "floor" is the older name for Staff; records saved before the restructure may still have it. */
 export type Role = "admin" | "executive" | "manager" | "staff" | "floor";
 
 export interface AppUser {
   email: string; // lowercased, also the id
   name: string; // shown on the board and used to match owners
   role: Role;
-  menus: string[]; // menu keys, used for manager and staff
+  /** The pages this person can open (PageKey values). Admins see every page regardless. */
+  pages?: string[];
+  /** Older records: extra menus on top of the role. Only read when `pages` is missing. */
+  menus: string[];
   active: boolean;
   createdAt: string;
+  invitedAt?: string;
+  invitedBy?: string;
 }
 
 export type ItemType = "project" | "task";
@@ -57,14 +63,6 @@ export const PRIORITY_LABEL: Record<Priority, string> = {
   P1: "P1 · Now",
   P2: "P2 · Next",
   P3: "P3 · Later",
-};
-
-export const ROLE_LABEL: Record<Role, string> = {
-  admin: "Admin",
-  executive: "Executive",
-  manager: "Manager",
-  staff: "Staff",
-  floor: "Floor staff",
 };
 
 // ------------------------------------------------------------------ time off
@@ -131,6 +129,8 @@ export interface AppSettings {
     emailStaffOnDecision: boolean;
   };
   athletics: AthleticsSettings;
+  /** Pages switched on or off under Settings › Modules (PageKey → on). Missing means the page's default. */
+  modules?: Record<string, boolean>;
   /** Key the scheduled ABC import uses to ask the app to send new-member alerts. */
   jobKey?: string;
   updatedAt?: string;
@@ -145,7 +145,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 // ---------------------------------------------------------------- athletics
 
-/** Which ABC memberships count as Athletics, and who hears about new ones. Set on App Settings. */
+/** Which ABC memberships count as Athletics, and who hears about new ones. Set on Settings. */
 export interface AthleticsSettings {
   membershipTypes: string[]; // exact ABC membership type names
   nameContains: string[]; // or any membership type whose name contains one of these

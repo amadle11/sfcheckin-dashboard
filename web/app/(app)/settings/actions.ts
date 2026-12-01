@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireMenu } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import { store } from "@/lib/store";
 import { getSettings } from "@/lib/settings";
 import { sendMail } from "@/lib/notify";
 import type { AppSettings } from "@/lib/types";
+import { TOGGLEABLE } from "@/lib/pages";
 import { randomBytes } from "crypto";
 import { sendNewMemberAlerts, todayET } from "@/lib/athleticsAlerts";
 
@@ -20,7 +21,7 @@ async function save(user: { email: string }, change: (s: AppSettings) => AppSett
 }
 
 export async function saveMail(form: FormData) {
-  const user = await requireMenu("settings");
+  const user = await requirePage("settings");
   const gmail = clean(form.get("gmail"), 120).toLowerCase();
   if (gmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(gmail)) back("error=" + encodeURIComponent("That email doesn't look right."));
   const password = clean(form.get("appPassword"), 64);
@@ -38,7 +39,7 @@ export async function saveMail(form: FormData) {
 }
 
 export async function sendTest() {
-  const user = await requireMenu("settings");
+  const user = await requirePage("settings");
   try {
     await sendMail(
       { to: [user.email], subject: "Test email", text: "This is a test from the Signature Fitness app. Email is working." },
@@ -54,7 +55,7 @@ export async function sendTest() {
 }
 
 export async function saveTimeOffSettings(form: FormData) {
-  const user = await requireMenu("settings");
+  const user = await requirePage("settings");
   const types = [...new Set(clean(form.get("types"), 600).split(/[\n,]/).map((t) => t.trim().slice(0, 30)).filter(Boolean))];
   if (!types.length) back("error=" + encodeURIComponent("Keep at least one kind of time off.") + "#time-off");
   const int = (k: string, min: number, max: number, dflt: number) => {
@@ -78,7 +79,7 @@ const emailList = (v: FormDataEntryValue | null) =>
   [...new Set(clean(v, 2000).toLowerCase().split(/[\s,;]+/).filter(Boolean))];
 
 export async function saveAthleticsSettings(form: FormData) {
-  const user = await requireMenu("settings");
+  const user = await requirePage("settings");
   const emails = emailList(form.get("alertEmails"));
   const bad = emails.find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
   if (bad) back("error=" + encodeURIComponent(`"${bad}" doesn't look like an email.`) + "#athletics");
@@ -101,7 +102,7 @@ export async function saveAthleticsSettings(form: FormData) {
 }
 
 export async function runAthleticsAlerts() {
-  await requireMenu("settings");
+  await requirePage("settings");
   let msg: string;
   try {
     const run = await sendNewMemberAlerts();
@@ -114,7 +115,17 @@ export async function runAthleticsAlerts() {
 }
 
 export async function makeJobKey() {
-  const user = await requireMenu("settings");
+  const user = await requirePage("settings");
   await save(user, (s) => ({ ...s, jobKey: randomBytes(24).toString("base64url") }));
   back("saved=jobs#jobs");
+}
+
+/** Switch whole pages on or off. Off means hidden from the menu and 404 for everyone. */
+export async function saveModules(form: FormData) {
+  const user = await requirePage("settings");
+  const on = new Set(form.getAll("on").map(String));
+  const modules: Record<string, boolean> = {};
+  for (const p of TOGGLEABLE) modules[p.key] = on.has(p.key);
+  await save(user, (s) => ({ ...s, modules }));
+  back("saved=modules#modules");
 }
