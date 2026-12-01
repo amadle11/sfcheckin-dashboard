@@ -5,8 +5,8 @@ import { Area, Bar, Cell, ComposedChart, BarChart, CartesianGrid, Legend, Line, 
 const YEAR_COLORS = ["#c9c9c9", "#8e8f90", "#141414", "#ed1b2f"];
 const INK = "#141414";
 const RED = "#ed1b2f";
-const GRID = "#ececea";
-const TIP = { contentStyle: { borderRadius: 4, border: "1px solid #e2e2e0", fontSize: 12, padding: "6px 10px" }, labelStyle: { fontWeight: 700 } };
+const GRID = "#f0f0f2";
+const TIP = { contentStyle: { borderRadius: 8, border: "1px solid #e8e8ea", fontSize: 12, padding: "8px 10px", boxShadow: "0 8px 24px rgba(0,0,0,.08)" }, labelStyle: { fontWeight: 700 } };
 const fmt = (v: number) => v.toLocaleString("en-US");
 
 /** rows: [{ month: "Jan", "2025": 410, "2026": 455 }, ...] */
@@ -16,8 +16,8 @@ export function YearLines({ rows, years }: { rows: Record<string, string | numbe
     <ResponsiveContainer width="100%" height={300}>
       <LineChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} />
-        <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={fmt} width={48} />
+        <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#71717a" }} />
+        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#71717a" }} tickFormatter={fmt} width={48} />
         <Tooltip formatter={(v) => fmt(Number(v))} {...TIP} />
         <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
         {years.map((y, i) => (
@@ -34,10 +34,10 @@ export function Bars({ rows, x, y, height = 240, highlight }: { rows: Record<str
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} />
-        <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={fmt} width={48} />
-        <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "#f4f4f2" }} {...TIP} />
-        <Bar dataKey={y} fill={INK} radius={[2, 2, 0, 0]}>
+        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#71717a" }} />
+        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#71717a" }} tickFormatter={fmt} width={48} />
+        <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "#f4f4f5" }} {...TIP} />
+        <Bar dataKey={y} fill={INK} maxBarSize={40} radius={[4, 4, 0, 0]}>
           {rows.map((r, i) => <Cell key={i} fill={highlight === "max" && Number(r[y]) === max ? RED : INK} />)}
         </Bar>
       </BarChart>
@@ -53,11 +53,11 @@ export function GroupedBars({ rows, x, series, height = 280 }: {
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} />
-        <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={fmt} width={48} />
-        <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "#f4f4f2" }} {...TIP} />
+        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#71717a" }} />
+        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#71717a" }} tickFormatter={fmt} width={48} />
+        <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "#f4f4f5" }} {...TIP} />
         <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
-        {series.map((s) => <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[2, 2, 0, 0]} />)}
+        {series.map((s) => <Bar key={s.key} maxBarSize={22} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 0, 0]} />)}
       </BarChart>
     </ResponsiveContainer>
   );
@@ -68,8 +68,8 @@ export function TrendLine({ rows, x, y, label, height = 220 }: { rows: Record<st
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} />
-        <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={fmt} width={56} domain={["auto", "auto"]} />
+        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#71717a" }} />
+        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#71717a" }} tickFormatter={fmt} width={56} domain={["auto", "auto"]} />
         <Tooltip formatter={(v) => fmt(Number(v))} {...TIP} />
         <Line dataKey={y} name={label} stroke={INK} strokeWidth={2.5} dot={false} />
       </LineChart>
@@ -91,8 +91,8 @@ export function Trend({ rows, x, y, avg, height = 240, label = "Check-ins" }: {
           </linearGradient>
         </defs>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={11} minTickGap={24} />
-        <YAxis tickLine={false} axisLine={false} fontSize={11} tickFormatter={fmt} width={44} />
+        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={11} tick={{ fill: "#71717a" }} minTickGap={24} />
+        <YAxis tickLine={false} axisLine={false} fontSize={11} tick={{ fill: "#71717a" }} tickFormatter={fmt} width={44} />
         <Tooltip formatter={(v) => fmt(Math.round(Number(v)))} {...TIP} />
         <Area dataKey={y} name={label} stroke={RED} strokeWidth={1.5} fill="url(#sfFill)" dot={false} activeDot={{ r: 3 }} />
         {avg && <Line dataKey={avg} name="7-day avg" stroke={INK} strokeWidth={2} dot={false} />}

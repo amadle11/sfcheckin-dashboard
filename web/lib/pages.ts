@@ -30,7 +30,7 @@ export type PageKey =
 export type SectionKey = "dashboard" | "reporting" | "operations" | "admin";
 
 export const SECTIONS: { key: SectionKey; label: string }[] = [
-  { key: "dashboard", label: "Dashboard" },
+  { key: "dashboard", label: "Home" },
   { key: "reporting", label: "Reporting" },
   { key: "operations", label: "Operations" },
   { key: "admin", label: "Admin" },
@@ -55,7 +55,7 @@ export interface Page {
 
 export const PAGES: Page[] = [
   { key: "dashboard", label: "Overview", href: "/", section: "dashboard", grants: "Executive summary" },
-  { key: "projects", label: "Open Projects", href: "/projects", section: "dashboard", grants: "View and add initiatives" },
+  { key: "projects", label: "Projects", href: "/projects", section: "dashboard", grants: "View and add initiatives" },
 
   { key: "checkin", label: "Check-In", href: "/checkin", section: "reporting", grants: "All member check-ins" },
   { key: "athletics", label: "Athletics", href: "/athletics", section: "reporting", parent: "checkin", grants: "Athletics members, check-ins, notes" },
@@ -100,3 +100,13 @@ export const ROLE_LABEL: Record<string, string> = {
   staff: "Staff",
   floor: "Staff", // older records
 };
+
+/** What's planned but not built, shown on the Coming soon page. A module that's switched on drops off. */
+export const COMING_SOON: { key: PageKey | "commissions"; label: string; note: string }[] = [
+  { key: "group-fitness", label: "Group Fitness", note: "Attendance, unique members, instructors" },
+  { key: "members", label: "Members", note: "Joins, cancels, retention" },
+  { key: "commissions", label: "Commissions", note: "Personal training and group fitness" },
+  { key: "personal-training", label: "Personal Training", note: "Sessions and leads" },
+  { key: "billing", label: "Billing", note: "Collections and past due" },
+  { key: "juice-bar", label: "Juice Bar", note: "Sales and margin" },
+];

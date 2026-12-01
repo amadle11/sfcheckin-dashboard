@@ -17,7 +17,7 @@ export default async function CompletedPage() {
           <h1>Completed</h1>
           <div className="muted">{done.length} finished projects</div>
         </div>
-        <Link className="btn" href="/projects">Open Projects</Link>
+        <Link className="btn" href="/projects">Open projects</Link>
       </div>
       <div className="card table-wrap">
         {done.length === 0 ? (

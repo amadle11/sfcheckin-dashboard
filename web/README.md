@@ -4,13 +4,13 @@ One app for Signature Fitness, in four sections:
 
 | Section | Pages |
 |---|---|
-| Dashboard | **Overview** (executive summary across every area the person can open), **Open Projects** (major initiatives anyone with access can add) |
+| Home | **Overview** (executive summary across every area the person can open), **Projects** (major initiatives anyone with access can add) |
 | Reporting | **Check-In** (overview with date ranges, busiest times, visit frequency, year over year, ghost members, member lookup), with **Athletics** under it |
 | Operations | **Time Off**: Internal (names, approvals, totals) and External (what staff see) |
 | Admin | **People** (who can sign in and which pages they see), **Settings** |
 
 Members, Billing, Group Fitness, PT, Sales and Juice Bar are built or stubbed but switched
-off under **Settings › Modules**. Off means hidden from the menu and a 404 for everyone;
+off under **Settings › Modules**, and listed on a small **Coming soon** page instead of the menu. Off means hidden from the menu and a 404 for everyone;
 the code stays.
 
 - **Stack:** Next.js (App Router) on Cloud Run, sign-in with Google or a one-time email

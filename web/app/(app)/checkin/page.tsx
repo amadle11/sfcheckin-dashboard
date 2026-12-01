@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getAccess, requirePage } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import {
   dailyCounts, monthlyByYear, rangeReport, recentCounts, topMembers, visitFrequency, weekHourHeat, yearToDate,
 } from "@/lib/bigquery";
@@ -22,7 +22,6 @@ const hourLabel = (h: number) => (h === 0 ? "12a" : h < 12 ? `${h}a` : h === 12 
 
 export default async function CheckInPage({ searchParams }: { searchParams: Promise<{ range?: string; metric?: string; tab?: string; q?: string }> }) {
   await requirePage("checkin");
-  const access = await getAccess();
   const sp = await searchParams;
   const tab: Tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as Tab) : "overview";
   const range: RangeKey = (sp.range && sp.range in RANGES ? sp.range : "30d") as RangeKey;
@@ -51,7 +50,6 @@ export default async function CheckInPage({ searchParams }: { searchParams: Prom
         {TABS.map((t) => (
           <Link key={t.key} href={t.key === "overview" ? `?range=${range}` : `?tab=${t.key}`} className={tab === t.key ? "active" : ""}>{t.label}</Link>
         ))}
-        {access?.can("athletics") && <Link href="/athletics" className="tab-out">Athletics →</Link>}
       </nav>
 
       {tab === "overview" && <Overview range={range} />}

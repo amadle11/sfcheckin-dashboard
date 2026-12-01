@@ -6,7 +6,7 @@ import { ProjectCard, PriorityGroups, ItemRow } from "@/components/ItemBits";
 import { ItemFields } from "@/components/ItemForm";
 import { createItem } from "./actions";
 
-export const metadata = { title: "Open Projects · Signature Fitness" };
+export const metadata = { title: "Projects · Signature Fitness" };
 
 type View = "mine" | "team" | "all";
 
@@ -28,7 +28,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     <>
       <div className="page-head">
         <div>
-          <h1>Open Projects</h1>
+          <h1>Projects</h1>
           <div className="muted">{open.length} open · {priorityProjects.length} priority</div>
         </div>
         <Link className="btn" href="/completed">Completed</Link>

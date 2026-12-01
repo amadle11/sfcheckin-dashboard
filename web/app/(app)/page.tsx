@@ -127,7 +127,7 @@ async function ProjectsRow({ user }: { user: AppUser }) {
   const items = (await (await store()).listItems()).filter((i) => canView(user, i) && isOpen(i) && i.type === "project").sort(byPriority);
   const top = items.filter((i) => i.visibility === "team").slice(0, 6);
   return (
-    <Row title="Open Projects" href="/projects">
+    <Row title="Priority projects" href="/projects">
       {top.length ? <div className="strip">{top.map((i) => <ProjectCard key={i.id} item={i} />)}</div> : <div className="empty">No open projects.</div>}
     </Row>
   );
