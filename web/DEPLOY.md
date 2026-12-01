@@ -104,3 +104,16 @@ Without it, only Google sign-in is offered and emails are skipped; everything el
 ## Updating
 
 Re-run the `gcloud run deploy` command from step 4 after merging changes.
+
+## Athletics new-member emails
+
+The Athletics page needs no setup beyond picking the memberships on **App Settings › Athletics
+members**. For the morning new-member emails:
+
+1. On **App Settings › Athletics members**, add the people to email and tick **Send new-member emails**.
+2. On **App Settings › Scheduled jobs**, click **Make a key**.
+3. In GitHub, open the repository's **Settings › Secrets and variables › Actions** and add
+   `APP_URL` (the app's address) and `APP_JOB_KEY` (the key from step 2).
+
+The ABC import calls the app right after its 4 AM member refresh. Notes are stored in Firestore
+(`memberNotes`), and each emailed member is recorded in `memberAlerts` so nobody is emailed twice.

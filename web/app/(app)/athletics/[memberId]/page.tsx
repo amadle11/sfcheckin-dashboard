@@ -54,7 +54,7 @@ export default async function AthleticsMemberPage({
       </header>
 
       <div className="mfacts card">
-        <Fact label="Joined" value={fmtDay(m.signDate, true) || "Not set"} note={joinedAgo != null ? (joinedAgo <= 0 ? "today" : `${joinedAgo} days ago`) : undefined} />
+        <Fact label="Joined" value={fmtDay(m.signDate, true) || "Not set"} note={joinedAgo != null ? (joinedAgo <= 0 ? "today" : joinedAgo === 1 ? "yesterday" : `${joinedAgo} days ago`) : undefined} />
         <Fact label="Last in" value={relDay(m.lastCheckin)} note={m.lastCheckin && (daysAgo(m.lastCheckin) ?? 0) >= 7 ? fmtDay(m.lastCheckin, true) : undefined} />
         <Fact label="Last 30 days" value={String(m.visits30)} note={m.visits30 === 1 ? "check-in" : "check-ins"} />
         <Fact label="All time" value={m.totalCheckins.toLocaleString("en-US")} note={m.firstCheckin ? `since ${fmtDay(m.firstCheckin, true)}` : "check-ins"} />
