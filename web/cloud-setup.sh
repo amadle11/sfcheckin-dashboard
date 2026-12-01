@@ -40,6 +40,11 @@ for ROLE in roles/bigquery.jobUser roles/bigquery.dataViewer roles/datastore.use
     --condition=None >/dev/null
 done
 echo "Can read BigQuery and use Firestore."
+# Newer projects build with the default compute account, which needs this role to deploy from source.
+PN=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$PN-compute@developer.gserviceaccount.com" \
+  --role=roles/run.builder --condition=None >/dev/null
+echo "Build account can build and deploy."
 
 secret() { # name value
   if gcloud secrets describe "$1" >/dev/null 2>&1; then
@@ -69,7 +74,7 @@ gcloud run deploy "$SERVICE" --source web --region "$REGION" --quiet \
   --update-env-vars "STORE=firestore,BQ_PROJECT=$PROJECT,AUTH_TRUST_HOST=true,ADMIN_EMAILS=$ADMIN_EMAIL,AUTH_GOOGLE_ID=${EXISTING_ID:-not-set-yet}" \
   --update-secrets "AUTH_SECRET=auth-secret:latest,AUTH_GOOGLE_SECRET=google-client-secret:latest"
 URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
-gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_URL=$URL" --quiet >/dev/null
+gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_URL=$URL,AUTH_URL=$URL" --quiet >/dev/null
 
 if [ -n "$EXISTING_ID" ] && [ "$EXISTING_ID" != "not-set-yet" ]; then
   say "Done. The app is updated: $URL"
