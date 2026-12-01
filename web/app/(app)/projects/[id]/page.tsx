@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import { store } from "@/lib/store";
 import { byPriority, canEdit, canView, fmtDate, fmtDateTime } from "@/lib/projects";
 import { Pills, ItemRow } from "@/components/ItemBits";
@@ -9,7 +9,7 @@ import { STATUS_LABEL } from "@/lib/types";
 import { deleteItem, editItem, postUpdate, toggleWatch } from "../actions";
 
 export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireUser();
+  const user = await requirePage("projects");
   const { id } = await params;
   const s = await store();
   const item = await s.getItem(id);

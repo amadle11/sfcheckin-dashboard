@@ -1,110 +1,121 @@
-import { requireMenu } from "@/lib/access";
+import { grantedPages, isEnabled, requirePage } from "@/lib/access";
 import { store } from "@/lib/store";
-import { GRANTABLE } from "@/lib/menus";
-import { ROLE_LABEL, type AppUser, type Role } from "@/lib/types";
+import { getSettings } from "@/lib/settings";
+import { mailEnabled } from "@/lib/notify";
+import { GRANTABLE, ROLES, ROLE_LABEL, SECTIONS, type PageKey } from "@/lib/pages";
+import type { AppUser } from "@/lib/types";
+import AccessPicker, { type PickerPage } from "@/components/AccessPicker";
 import { removeUser, saveUser } from "./actions";
 
-export const metadata = { title: "Admin · Sig Fit Reporting" };
+export const metadata = { title: "People · Signature Fitness" };
 
-const ROLE_HELP: Record<Role, string> = {
-  admin: "Every menu, plus this Admin page",
-  executive: "Every reporting menu",
-  manager: "Only the menus ticked below",
-  staff: "Projects & Tasks, plus any menus ticked below",
-};
+const sectionLabel = (key: string) => SECTIONS.find((s) => s.key === key)?.label ?? key;
 
-function UserForm({ user, self }: { user?: AppUser; self?: boolean }) {
+function UserForm({ user, self, pages, canEmail }: { user?: AppUser; self?: boolean; pages: PickerPage[]; canEmail: boolean }) {
+  const role = user ? (user.role === "floor" ? "staff" : user.role) : "staff";
+  const granted = user ? [...grantedPages(user)] : ["time-off"];
   return (
-    <form action={saveUser}>
-      <div className="form-grid">
+    <form action={saveUser} className="person-form">
+      <div className="form-grid two">
         <div className="field">
-          <label>Google email</label>
+          <label htmlFor={`name-${user?.email ?? "new"}`}>Name</label>
+          <input id={`name-${user?.email ?? "new"}`} name="name" type="text" defaultValue={user?.name} required maxLength={60} />
+        </div>
+        <div className="field">
+          <label htmlFor={`email-${user?.email ?? "new"}`}>Email</label>
           {user ? (
-            <><input type="hidden" name="email" value={user.email} /><div style={{ padding: "8px 0" }}>{user.email}</div></>
+            <><input type="hidden" name="email" value={user.email} /><input id={`email-${user.email}`} type="email" value={user.email} disabled /></>
           ) : (
-            <input name="email" type="email" required placeholder="name@gmail.com" />
+            <input id="email-new" name="email" type="email" required placeholder="name@example.com" />
           )}
         </div>
-        <div className="field">
-          <label>Name on the board</label>
-          <input name="name" type="text" defaultValue={user?.name} placeholder="e.g. Natalia" required />
-        </div>
-        <div className="field">
-          <label>Role</label>
-          <select name="role" defaultValue={user?.role ?? "staff"} disabled={self}>
-            {(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}: {ROLE_HELP[r]}</option>)}
-          </select>
-          {self && <input type="hidden" name="role" value="admin" />}
-        </div>
-        <div className="field">
-          <label>Access</label>
-          <select name="active" defaultValue={user?.active === false ? "off" : "on"} disabled={self}>
-            <option value="on">Can sign in</option>
-            <option value="off">Paused</option>
-          </select>
-        </div>
       </div>
-      <div className="field">
-        <label>Menus (for Manager and Staff)</label>
-        <div className="checks">
-          {GRANTABLE.map((m) => (
-            <label key={m.key}>
-              <input type="checkbox" name="menus" value={m.key} defaultChecked={user?.menus.includes(m.key)} /> {m.label}
-            </label>
-          ))}
-        </div>
+      <AccessPicker roles={ROLES} pages={pages} role={role} granted={granted} lockRole={self} />
+      <div className="row form-foot">
+        {user && !self && (
+          <label className="inline">
+            <input type="checkbox" name="active" value="off" defaultChecked={user?.active === false} /> Paused
+          </label>
+        )}
+        {canEmail && (
+          <label className="inline">
+            <input type="checkbox" name="invite" defaultChecked={!user} /> Email {user ? "a sign-in link" : "them an invite"}
+          </label>
+        )}
+        <button className="btn primary" type="submit">{user ? "Save" : "Add"}</button>
       </div>
-      <button className="btn primary" type="submit">{user ? "Save" : "Add person"}</button>
     </form>
   );
 }
 
-export default async function AdminPage() {
-  const me = await requireMenu("admin");
-  const users = (await (await store()).listUsers()).sort((a, b) => a.name.localeCompare(b.name));
-  const menuLabel = (u: AppUser) =>
-    u.role === "admin" || u.role === "executive" ? "All" : GRANTABLE.filter((m) => u.menus.includes(m.key)).map((m) => m.label).join(", ") || "Projects only";
+export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ done?: string; who?: string; error?: string; edit?: string }> }) {
+  const me = await requirePage("admin");
+  const sp = await searchParams;
+  const [users, settings, canEmail] = await Promise.all([(await store()).listUsers(), getSettings(), mailEnabled()]);
+  const pages: PickerPage[] = GRANTABLE.filter((p) => isEnabled(p, settings)).map((p) => ({
+    key: p.key, label: p.label === "Time Off" ? (p.key === "time-off-manage" ? "Time Off · Internal" : "Time Off · External") : p.label,
+    section: sectionLabel(p.section), grants: p.grants,
+  }));
+  const sorted = users.sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+  const done = sp.done ?? "";
+  const doneMsg = done === "removed" ? "Removed." : done
+    ? `${sp.who ?? "Person"} ${done.startsWith("added") ? "added" : "saved"}.${done.endsWith("-invited") ? " Invite sent." : done.endsWith("-nomail") ? " The email didn't send; check Settings › Email." : ""}`
+    : "";
+
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>Admin</h1>
-          <div className="muted">Who can sign in and which menus they see. Everyone sees Projects &amp; Tasks and Completed.</div>
+          <h1>People</h1>
+          <div className="muted">{users.filter((u) => u.active).length} active · {users.filter((u) => u.role === "admin").length} admins</div>
         </div>
+        <details className="add">
+          <summary className="btn primary">+ Add person</summary>
+          <div className="card pop wide">
+            <h3>New person</h3>
+            <UserForm pages={pages} canEmail={canEmail} />
+          </div>
+        </details>
       </div>
 
-      <div className="card">
-        <h2>Add a person</h2>
-        <UserForm />
-      </div>
+      {sp.error && <div className="notice">{sp.error}</div>}
+      {doneMsg && <div className="notice good">{doneMsg}</div>}
 
-      <div className="card section table-wrap">
-        <h2>People ({users.length})</h2>
-        <table>
-          <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Menus</th><th></th></tr></thead>
+      <div className="card table-wrap flush">
+        <table className="people">
+          <thead><tr><th>Name</th><th>Role</th><th>Pages</th><th>Status</th><th></th></tr></thead>
           <tbody>
-            {users.map((u) => (
-              <tr key={u.email}>
-                <td><b>{u.name}</b>{!u.active && <> <span className="pill">Paused</span></>}</td>
-                <td>{u.email}</td>
-                <td>{ROLE_LABEL[u.role]}</td>
-                <td className="small">{menuLabel(u)}</td>
-                <td>
-                  <details>
-                    <summary className="btn small">Edit</summary>
-                    <div style={{ marginTop: 10, minWidth: 320 }}>
-                      <UserForm user={u} self={u.email === me.email} />
-                      {u.email !== me.email && (
-                        <form action={removeUser} style={{ marginTop: 10 }}>
-                          <input type="hidden" name="email" value={u.email} />
-                          <button className="btn danger small" type="submit">Remove</button>
-                        </form>
-                      )}
+            {sorted.map((u) => {
+              const g = grantedPages(u);
+              return (
+                <tr key={u.email} className={u.active ? "" : "inactive"}>
+                  <td><b>{u.name}</b><div className="small muted">{u.email}</div></td>
+                  <td><span className={`role ${u.role === "floor" ? "staff" : u.role}`}>{ROLE_LABEL[u.role] ?? u.role}</span></td>
+                  <td>
+                    <div className="tags">
+                      {u.role === "admin" ? <span className="tag all">All pages</span> :
+                        pages.filter((p) => g.has(p.key as PageKey)).map((p) => <span key={p.key} className="tag">{p.label}</span>)}
                     </div>
-                  </details>
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td className="small">{u.active ? (u.invitedAt ? <span className="muted">Invited</span> : "Active") : <span className="pill">Paused</span>}</td>
+                  <td className="actions-cell">
+                    <details className="add">
+                      <summary className="btn small">Edit</summary>
+                      <div className="card pop wide">
+                        <h3>{u.name}</h3>
+                        <UserForm user={u} self={u.email === me.email} pages={pages} canEmail={canEmail} />
+                        {u.email !== me.email && (
+                          <form action={removeUser} className="remove">
+                            <input type="hidden" name="email" value={u.email} />
+                            <button className="btn danger small" type="submit">Remove access</button>
+                          </form>
+                        )}
+                      </div>
+                    </details>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

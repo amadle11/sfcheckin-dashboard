@@ -9,7 +9,7 @@ const CLEAN = `\`${PROJECT}.checkInData.checkin_clean\``;
 const RAW = `\`${PROJECT}.checkInData.checkins_raw\``;
 const CACHE_MS = 10 * 60 * 1000;
 
-export type Params = Record<string, string | number>;
+export type Params = Record<string, string | number | string[]>;
 export type Row = Record<string, unknown>;
 
 const g = globalThis as unknown as {
@@ -25,11 +25,11 @@ function client() {
   return g.__bq;
 }
 
-export async function query<T extends Row>(sql: string, params: Params = {}): Promise<T[]> {
+export async function query<T extends Row>(sql: string, params: Params = {}, opts: { fresh?: boolean } = {}): Promise<T[]> {
   const cache = (g.__bqCache ??= new Map());
   const key = sql + JSON.stringify(params);
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.rows as T[];
+  if (!opts.fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.rows as T[];
   const [rows] = await (await client()).query({ query: sql, params });
   // BigQuery returns DATE/DATETIME/TIMESTAMP as objects with a .value string.
   const plain = (rows as Row[]).map((r) =>
@@ -140,4 +140,57 @@ export async function rangeReport(start: string, end: string): Promise<RangeRepo
     byHour: hr.map((r) => ({ hour: num(r.h), checkins: num(r.checkins) })),
     topMembers: top.map((r) => ({ name: String(r.name || "Unknown"), visits: num(r.visits) })),
   };
+}
+
+// ------------------------------------------------------------------ deeper check-in reporting
+
+/** Check-ins per day, with every day in the range present (zero when the club was closed). */
+export async function dailyCounts(start: string, end: string): Promise<{ date: string; checkins: number; members: number }[]> {
+  const rows = await query(
+    `SELECT FORMAT_DATE('%Y-%m-%d', d) AS date, COUNT(c.checkin_datetime) AS checkins, COUNT(DISTINCT c.agreement_number) AS members
+     FROM UNNEST(GENERATE_DATE_ARRAY(DATE(@start), DATE(@end))) d
+     LEFT JOIN ${CLEAN} c ON DATE(c.checkin_datetime) = d
+     GROUP BY d ORDER BY d`, { start, end });
+  return rows.map((r) => ({ date: String(r.date), checkins: num(r.checkins), members: num(r.members) }));
+}
+
+/** Average check-ins for each weekday and hour across the range (Mon = 0). */
+export async function weekHourHeat(start: string, end: string): Promise<{ dow: number; hour: number; avg: number }[]> {
+  const rows = await query(
+    `WITH days AS (
+       SELECT MOD(EXTRACT(DAYOFWEEK FROM d) + 5, 7) AS dow, COUNT(*) AS n
+       FROM UNNEST(GENERATE_DATE_ARRAY(DATE(@start), DATE(@end))) d GROUP BY dow
+     )
+     SELECT MOD(EXTRACT(DAYOFWEEK FROM checkin_datetime) + 5, 7) AS dow, EXTRACT(HOUR FROM checkin_datetime) AS hour,
+            COUNT(*) / ANY_VALUE(days.n) AS avg
+     FROM ${CLEAN} JOIN days ON days.dow = MOD(EXTRACT(DAYOFWEEK FROM checkin_datetime) + 5, 7)
+     WHERE DATE(checkin_datetime) BETWEEN DATE(@start) AND DATE(@end)
+     GROUP BY dow, hour`, { start, end });
+  return rows.map((r) => ({ dow: num(r.dow), hour: num(r.hour), avg: num(r.avg) }));
+}
+
+/** How many members came 1 time, 2–3 times, … in the range. */
+export async function visitFrequency(start: string, end: string): Promise<{ band: string; members: number; checkins: number }[]> {
+  const rows = await query(
+    `WITH m AS (
+       SELECT agreement_number, COUNT(*) AS v FROM ${CLEAN}
+       WHERE DATE(checkin_datetime) BETWEEN DATE(@start) AND DATE(@end) GROUP BY agreement_number
+     )
+     SELECT CASE WHEN v = 1 THEN 1 WHEN v <= 3 THEN 2 WHEN v <= 7 THEN 3 WHEN v <= 15 THEN 4 WHEN v <= 30 THEN 5 ELSE 6 END AS b,
+            COUNT(*) AS members, SUM(v) AS checkins
+     FROM m GROUP BY b ORDER BY b`, { start, end });
+  const LABEL = ["", "1 visit", "2–3", "4–7", "8–15", "16–30", "31+"];
+  return [1, 2, 3, 4, 5, 6].map((b) => {
+    const r = rows.find((x) => num(x.b) === b);
+    return { band: LABEL[b], members: num(r?.members), checkins: num(r?.checkins) };
+  });
+}
+
+/** The members who came most in the range, with their last visit. */
+export async function topMembers(start: string, end: string, limit = 25): Promise<{ name: string; visits: number; last: string }[]> {
+  const rows = await query(
+    `SELECT ANY_VALUE(member_name) AS name, COUNT(*) AS visits, FORMAT_DATE('%Y-%m-%d', MAX(DATE(checkin_datetime))) AS last
+     FROM ${CLEAN} WHERE DATE(checkin_datetime) BETWEEN DATE(@start) AND DATE(@end)
+     GROUP BY agreement_number ORDER BY visits DESC LIMIT ${Math.max(1, Math.min(100, Math.round(limit)))}`, { start, end });
+  return rows.map((r) => ({ name: String(r.name || "Unknown"), visits: num(r.visits), last: String(r.last ?? "") }));
 }

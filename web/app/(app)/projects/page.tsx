@@ -1,19 +1,18 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/access";
+import { requirePage } from "@/lib/access";
 import { store } from "@/lib/store";
 import { byPriority, canEdit, canView, isOpen, isOwner } from "@/lib/projects";
-import { menuByKey } from "@/lib/menus";
 import { ProjectCard, PriorityGroups, ItemRow } from "@/components/ItemBits";
 import { ItemFields } from "@/components/ItemForm";
 import { createItem } from "./actions";
 
-export const metadata = { title: "Projects & Tasks · Sig Fit Reporting" };
+export const metadata = { title: "Projects · Signature Fitness" };
 
 type View = "mine" | "team" | "all";
 
-export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ view?: string; denied?: string }> }) {
-  const user = await requireUser();
-  const { view: v, denied } = await searchParams;
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const user = await requirePage("projects");
+  const { view: v } = await searchParams;
   const view: View = v === "team" || v === "all" ? v : "mine";
   const all = (await (await store()).listItems()).filter((i) => canView(user, i)).sort(byPriority);
   const open = all.filter(isOpen);
@@ -27,15 +26,15 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      {denied && <div className="notice">You don&apos;t have access to {menuByKey(denied)?.label ?? "that page"}. Ask an admin if you need it.</div>}
       <div className="page-head">
         <div>
-          <h1>Projects &amp; Tasks</h1>
-          <div className="muted">What everyone has going on, in priority order.</div>
+          <h1>Projects</h1>
+          <div className="muted">{open.length} open · {priorityProjects.length} priority</div>
         </div>
+        <Link className="btn" href="/completed">Completed</Link>
       </div>
 
-      <h2>Priority projects</h2>
+      <h2>Priority</h2>
       {priorityProjects.length ? (
         <div className="strip">{priorityProjects.map((i) => <ProjectCard key={i.id} item={i} />)}</div>
       ) : (
@@ -44,7 +43,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
       <div className="section card">
         <details className="add">
-          <summary className="btn primary">+ Add a project or task</summary>
+          <summary className="btn primary">+ New initiative</summary>
           <form action={createItem} style={{ marginTop: 16 }}>
             <ItemFields projects={projects} defaultOwner={user.name} />
             <button className="btn primary" type="submit">Add</button>
@@ -61,9 +60,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
 
         {view === "mine" && (
           <>
-            <p className="small muted" style={{ marginTop: 0 }}>
-              Everything with <b>{user.name}</b> as an owner. Use the arrows to put your list in order.
-            </p>
             <PriorityGroups items={mine} canMove={(i) => canEdit(user, i)} parents={parents} />
           </>
         )}

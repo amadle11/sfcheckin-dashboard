@@ -1,0 +1,112 @@
+// Every page in the app, grouped into the four sections of the sidebar.
+//
+// Access is per page: an admin ticks the pages each person can see (People page). Admins
+// see everything. A page that is switched off on Settings › Modules is hidden from the menu
+// and returns 404 for everyone, admins included, so unfinished work stays out of the way
+// without deleting its code.
+
+export type PageKey =
+  // Dashboard
+  | "dashboard"
+  | "projects"
+  // Reporting
+  | "checkin"
+  | "athletics"
+  // Operations
+  | "time-off"
+  | "time-off-manage"
+  // Admin
+  | "admin"
+  | "settings"
+  // Built earlier, hidden until they're the focus again
+  | "members"
+  | "billing"
+  | "group-fitness"
+  | "sources"
+  | "personal-training"
+  | "sales"
+  | "juice-bar";
+
+export type SectionKey = "dashboard" | "reporting" | "operations" | "admin";
+
+export const SECTIONS: { key: SectionKey; label: string }[] = [
+  { key: "dashboard", label: "Home" },
+  { key: "reporting", label: "Reporting" },
+  { key: "operations", label: "Operations" },
+  { key: "admin", label: "Admin" },
+];
+
+export interface Page {
+  key: PageKey;
+  label: string;
+  href: string;
+  section: SectionKey;
+  /** Shown indented under another page in the menu. */
+  parent?: PageKey;
+  /** Only admins, never grantable. */
+  adminOnly?: boolean;
+  /** Off until an admin turns it on under Settings › Modules. */
+  hiddenByDefault?: boolean;
+  /** Not in the menu (reached from another page). */
+  noMenu?: boolean;
+  /** One line on the People page so admins know what they're granting. */
+  grants?: string;
+}
+
+export const PAGES: Page[] = [
+  { key: "dashboard", label: "Overview", href: "/", section: "dashboard", grants: "Executive summary" },
+  { key: "projects", label: "Projects", href: "/projects", section: "dashboard", grants: "View and add initiatives" },
+
+  { key: "checkin", label: "Check-In", href: "/checkin", section: "reporting", grants: "All member check-ins" },
+  { key: "athletics", label: "Athletics", href: "/athletics", section: "reporting", parent: "checkin", grants: "Athletics members, check-ins, notes" },
+  { key: "group-fitness", label: "Group Fitness", href: "/group-fitness", section: "reporting", hiddenByDefault: true },
+  { key: "members", label: "Members", href: "/members", section: "reporting", hiddenByDefault: true },
+  { key: "billing", label: "Billing", href: "/billing", section: "reporting", hiddenByDefault: true },
+  { key: "personal-training", label: "Personal Training", href: "/area/personal-training", section: "reporting", hiddenByDefault: true },
+  { key: "sales", label: "Sales & Commissions", href: "/area/sales", section: "reporting", hiddenByDefault: true },
+  { key: "juice-bar", label: "Juice Bar", href: "/area/juice-bar", section: "reporting", hiddenByDefault: true },
+
+  { key: "time-off-manage", label: "Time Off", href: "/time-off/manage", section: "operations", grants: "Internal calendar: names, approvals" },
+  { key: "time-off", label: "Time Off", href: "/time-off", section: "operations", grants: "External calendar: request days off" },
+
+  { key: "admin", label: "People", href: "/admin", section: "admin", adminOnly: true },
+  { key: "settings", label: "Settings", href: "/settings", section: "admin", adminOnly: true },
+  { key: "sources", label: "Sources", href: "/sources", section: "admin", hiddenByDefault: true, adminOnly: true },
+];
+
+export const pageByKey = (key: string): Page | undefined => PAGES.find((p) => p.key === key);
+
+/** Pages an admin can tick per person. */
+export const GRANTABLE: Page[] = PAGES.filter((p) => !p.adminOnly);
+
+/** Pages that can be switched on and off under Settings › Modules. Admin pages always stay on. */
+export const TOGGLEABLE: Page[] = PAGES.filter((p) => p.key !== "admin" && p.key !== "settings");
+
+// --------------------------------------------------------------------- roles
+
+export type Role = "admin" | "executive" | "manager" | "staff";
+
+export const ROLES: { key: Role; label: string; pages: PageKey[] | "all" }[] = [
+  { key: "staff", label: "Staff", pages: ["time-off"] },
+  { key: "manager", label: "Manager", pages: ["dashboard", "projects", "athletics", "time-off-manage", "time-off"] },
+  { key: "executive", label: "Executive", pages: ["dashboard", "projects", "checkin", "athletics", "time-off-manage", "time-off"] },
+  { key: "admin", label: "Admin", pages: "all" },
+];
+
+export const ROLE_LABEL: Record<string, string> = {
+  admin: "Admin",
+  executive: "Executive",
+  manager: "Manager",
+  staff: "Staff",
+  floor: "Staff", // older records
+};
+
+/** What's planned but not built, shown on the Coming soon page. A module that's switched on drops off. */
+export const COMING_SOON: { key: PageKey | "commissions"; label: string; note: string }[] = [
+  { key: "group-fitness", label: "Group Fitness", note: "Attendance, unique members, instructors" },
+  { key: "members", label: "Members", note: "Joins, cancels, retention" },
+  { key: "commissions", label: "Commissions", note: "Personal training and group fitness" },
+  { key: "personal-training", label: "Personal Training", note: "Sessions and leads" },
+  { key: "billing", label: "Billing", note: "Collections and past due" },
+  { key: "juice-bar", label: "Juice Bar", note: "Sales and margin" },
+];
