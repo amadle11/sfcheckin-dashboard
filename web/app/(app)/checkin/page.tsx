@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { SkeletonBlock, SkeletonCards } from "@/components/Skeleton";
 import Link from "next/link";
 import { requirePage } from "@/lib/access";
 import {
@@ -25,17 +27,13 @@ export default async function CheckInPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const tab: Tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as Tab) : "overview";
   const range: RangeKey = (sp.range && sp.range in RANGES ? sp.range : "30d") as RangeKey;
-  const recent = await recentCounts().catch(() => null);
-  const updated = recent?.lastLoaded
-    ? new Date(recent.lastLoaded).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })
-    : null;
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Check-In</h1>
-          <div className="muted">ABC · hourly{updated && <> · updated {updated}</>}</div>
+          <div className="muted">ABC · hourly<Suspense fallback={null}><Updated /></Suspense></div>
         </div>
         {tab === "overview" && (
           <nav className="pills" aria-label="Date range">
@@ -52,11 +50,20 @@ export default async function CheckInPage({ searchParams }: { searchParams: Prom
         ))}
       </nav>
 
-      {tab === "overview" && <Overview range={range} />}
-      {tab === "yoy" && <YearOverYear metric={sp.metric} />}
-      {tab === "members" && <Members q={(sp.q ?? "").trim().slice(0, 60)} />}
+      <Suspense key={`${tab}-${range}-${sp.metric ?? ""}-${sp.q ?? ""}`} fallback={<><SkeletonCards /><div style={{ height: 16 }} /><SkeletonBlock /></>}>
+        {tab === "overview" && <Overview range={range} />}
+        {tab === "yoy" && <YearOverYear metric={sp.metric} />}
+        {tab === "members" && <Members q={(sp.q ?? "").trim().slice(0, 60)} />}
+      </Suspense>
     </>
   );
+}
+
+async function Updated() {
+  const recent = await recentCounts().catch(() => null);
+  if (!recent?.lastLoaded) return null;
+  const at = new Date(recent.lastLoaded).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+  return <> · updated {at}</>;
 }
 
 async function Overview({ range }: { range: RangeKey }) {

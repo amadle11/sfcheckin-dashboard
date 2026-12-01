@@ -117,3 +117,7 @@ members**. For the morning new-member emails:
 
 The ABC import calls the app right after its 4 AM member refresh. Notes are stored in Firestore
 (`memberNotes`), and each emailed member is recorded in `memberAlerts` so nobody is emailed twice.
+
+## Speed
+
+The service keeps one instance running (`--min-instances 1`) so pages never wait for a cold start. That costs roughly $10 a month while idle. To drop it: `gcloud run services update sigfit-reporting --region us-east1 --min-instances 0`.

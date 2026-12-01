@@ -1,9 +1,10 @@
 import "server-only";
+import { cache } from "react";
 import { store } from "./store";
 import { DEFAULT_SETTINGS, type AppSettings } from "./types";
 
-/** The app's settings, with defaults filled in for anything not saved yet. */
-export async function getSettings(): Promise<AppSettings> {
+/** The app's settings, with defaults filled in for anything not saved yet. Read once per request. */
+export const getSettings = cache(async (): Promise<AppSettings> => {
   const saved = (await (await store()).getSettings()) ?? {};
   return {
     ...saved,
@@ -15,7 +16,7 @@ export async function getSettings(): Promise<AppSettings> {
     },
     athletics: { ...DEFAULT_SETTINGS.athletics, ...saved.athletics },
   };
-}
+});
 
 export interface MailConfig {
   transport: string; // an SMTP URL nodemailer understands
