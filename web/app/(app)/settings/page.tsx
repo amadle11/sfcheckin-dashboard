@@ -2,16 +2,22 @@ import Link from "next/link";
 import { requireMenu } from "@/lib/access";
 import { store } from "@/lib/store";
 import { getSettings, mailConfig } from "@/lib/settings";
-import { saveMail, saveTimeOffSettings, sendTest } from "./actions";
+import { makeJobKey, runAthleticsAlerts, saveAthleticsSettings, saveMail, saveTimeOffSettings, sendTest } from "./actions";
+import { membershipTypes } from "@/lib/athletics";
 import { saveUser } from "../admin/actions";
 
 export const metadata = { title: "App Settings · Signature Fitness" };
 
 // Things that used to be hardcoded, so admins can change them without a code change.
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; tested?: string; error?: string }> }) {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; tested?: string; error?: string; ran?: string }> }) {
   await requireMenu("settings");
   const sp = await searchParams;
-  const [settings, mail, users] = await Promise.all([getSettings(), mailConfig(), (await store()).listUsers()]);
+  const [settings, mail, users, abcTypes] = await Promise.all([
+    getSettings(), mailConfig(), (await store()).listUsers(),
+    membershipTypes().catch((err) => { console.error("[settings] membership types", err); return null; }),
+  ]);
+  const ath = settings.athletics;
+  const athUsers = users.filter((u) => u.active && (u.role === "admin" || u.role === "executive" || u.menus.includes("athletics")));
   const admins = users.filter((u) => u.role === "admin" && u.active).sort((a, b) => a.name.localeCompare(b.name));
   const t = settings.timeOff;
 
@@ -27,6 +33,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
       {sp.error && <div className="notice">{sp.error}</div>}
       {sp.saved && <div className="notice good">Saved.</div>}
+      {sp.ran && <div className="notice good">{sp.ran}</div>}
       {sp.tested && <div className="notice good">Test email sent to {sp.tested}. Check that inbox.</div>}
 
       <div className="grid grid-2 settings">
@@ -128,6 +135,74 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <p className="small muted" style={{ marginBottom: 0 }}>
             Holidays and the staff roster are on <Link href="/time-off/manage?tab=holidays">Time Off Manager</Link>.
           </p>
+        </div>
+
+        <div className="card" id="athletics" style={{ gridColumn: "1 / -1" }}>
+          <h2>Athletics members</h2>
+          <form action={saveAthleticsSettings}>
+            <div className="field">
+              <label>Which ABC memberships count as Athletics</label>
+              {abcTypes ? (
+                <div className="type-picks">
+                  {abcTypes.map((t) => (
+                    <label key={t.type}>
+                      <input type="checkbox" name="membershipTypes" value={t.type} defaultChecked={ath.membershipTypes.includes(t.type)} />
+                      <span>{t.type} <span className="muted">{t.active.toLocaleString("en-US")} active</span></span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <div className="small muted">Couldn&apos;t load the list from ABC data right now. Saved picks are kept.</div>
+              )}
+              {ath.membershipTypes
+                .filter((t) => !abcTypes?.some((x) => x.type === t))
+                .map((t) => <input key={t} type="hidden" name="keepTypes" value={t} />)}
+            </div>
+            <div className="field">
+              <label htmlFor="nameContains">Also count any membership whose name contains</label>
+              <input id="nameContains" name="nameContains" type="text" defaultValue={ath.nameContains.join(", ")} placeholder="Athletic" />
+              <div className="small muted">Comma-separated. Catches new Athletics memberships added in ABC later. Leave blank to use only the boxes above.</div>
+            </div>
+            <div className="form-grid two">
+              <div className="field">
+                <label htmlFor="alertEmails">Email these people when a new Athletics member joins</label>
+                <textarea id="alertEmails" name="alertEmails" defaultValue={ath.alertEmails.join("\n")} placeholder="One email per line" style={{ minHeight: 90 }} />
+                <div className="small muted">
+                  The email links to the member&apos;s page. To open it they also need Athletics access on <Link href="/admin">Admin</Link>
+                  {athUsers.length > 0 && <> (has it now: {athUsers.map((u) => u.name).join(", ")})</>}.
+                </div>
+              </div>
+              <div className="field">
+                <label>&nbsp;</label>
+                <label style={{ fontWeight: 400, display: "flex", gap: 8 }}>
+                  <input type="checkbox" name="alertsOn" defaultChecked={ath.alertsOn} /> Send new-member emails
+                </label>
+                <p className="small muted">
+                  Checked each morning after ABC members refresh (about 4 AM), so an email can arrive up to a day after someone signs.
+                  {ath.alertsOn && ath.alertsFrom && <> Covers members who joined on or after {new Date(ath.alertsFrom + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.</>}
+                  {!mail && <> Needs <a href="#email">Sending email</a> set up first.</>}
+                </p>
+              </div>
+            </div>
+            <button className="btn primary" type="submit">Save</button>
+          </form>
+          {ath.alertsOn && (
+            <form action={runAthleticsAlerts} style={{ marginTop: 10 }}>
+              <button className="btn" type="submit">Check for new members now</button>
+            </form>
+          )}
+        </div>
+
+        <div className="card" id="jobs" style={{ gridColumn: "1 / -1" }}>
+          <h2>Scheduled jobs</h2>
+          <p className="small muted" style={{ marginTop: -4 }}>
+            The ABC import on GitHub uses this key to ask the app to send new-member emails after each morning&apos;s refresh.
+            Put it in the repository&apos;s Actions secrets as <code>APP_JOB_KEY</code>, with <code>APP_URL</code> set to this app&apos;s address.
+          </p>
+          {settings.jobKey ? <div className="keybox">{settings.jobKey}</div> : <p className="small">No key yet.</p>}
+          <form action={makeJobKey} style={{ marginTop: 10 }}>
+            <button className="btn" type="submit">{settings.jobKey ? "Make a new key (the old one stops working)" : "Make a key"}</button>
+          </form>
         </div>
       </div>
       {settings.updatedAt && (

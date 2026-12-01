@@ -13,6 +13,7 @@ export async function getSettings(): Promise<AppSettings> {
       ...saved.timeOff,
       types: saved.timeOff?.types?.length ? saved.timeOff.types : DEFAULT_SETTINGS.timeOff.types,
     },
+    athletics: { ...DEFAULT_SETTINGS.athletics, ...saved.athletics },
   };
 }
 

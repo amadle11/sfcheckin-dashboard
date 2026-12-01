@@ -14,6 +14,7 @@ export type MenuKey =
   | "juice-bar"
   | "time-off"
   | "time-off-manage"
+  | "athletics"
   | "sources"
   | "admin"
   | "settings";
@@ -22,7 +23,7 @@ export interface Menu {
   key: MenuKey;
   label: string;
   href: string;
-  section: "Work" | "Staff" | "Reporting" | "Settings";
+  section: "Work" | "Staff" | "Members" | "Reporting" | "Settings";
   open?: boolean; // everyone sees it
   adminOnly?: boolean;
   phase?: number; // planned build phase when the page isn't built yet
@@ -39,6 +40,10 @@ export const MENUS: Menu[] = [
   {
     key: "time-off-manage", label: "Time Off Manager", href: "/time-off/manage", section: "Staff",
     blurb: "Approve requests and see who is out, with names. Replaces INTERNAL SF Floor Staff Time-Off.",
+  },
+  {
+    key: "athletics", label: "Athletics", href: "/athletics", section: "Members",
+    blurb: "Newest Athletics members, their check-ins, and notes on each person. Emails a heads-up when someone joins.",
   },
   { key: "executive", label: "Executive Summary", href: "/", section: "Reporting" },
   { key: "checkin", label: "Check-In", href: "/checkin", section: "Reporting" },

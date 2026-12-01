@@ -55,6 +55,17 @@ jobs:
           [ -n "$END" ] && ARGS="$ARGS --end $END"
           [ "$MODE" = "group-fitness" ] && exit 0
           python ingest/abc_to_bigquery.py $ARGS
+      # Athletics: ask the app to email the new-member list about anyone who just joined.
+      # Needs APP_URL and APP_JOB_KEY (from the app's App Settings > Scheduled jobs) as secrets.
+      - name: Athletics new-member emails
+        if: ${{ (inputs.mode || (github.event.schedule == '0 9 * * *' && 'members') || 'normal') == 'members' }}
+        continue-on-error: true
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          APP_JOB_KEY: ${{ secrets.APP_JOB_KEY }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$APP_JOB_KEY" ]; then echo "APP_URL or APP_JOB_KEY secret not set; skipping."; exit 0; fi
+          curl -fsS --max-time 180 -X POST -H "Authorization: Bearer $APP_JOB_KEY" "${APP_URL%/}/api/jobs/athletics"
       # Group fitness: the attendance sheet (source of truth) + ABC class bookings.
       # Runs after every hourly import; a problem here never fails the check-in import.
       - name: Group fitness

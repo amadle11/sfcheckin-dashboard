@@ -7,6 +7,8 @@ import { store } from "@/lib/store";
 import { getSettings } from "@/lib/settings";
 import { sendMail } from "@/lib/notify";
 import type { AppSettings } from "@/lib/types";
+import { randomBytes } from "crypto";
+import { sendNewMemberAlerts, todayET } from "@/lib/athleticsAlerts";
 
 const clean = (v: FormDataEntryValue | null, max = 200) => String(v ?? "").trim().slice(0, max);
 const back = (q: string) => redirect(`/settings?${q}`);
@@ -70,4 +72,49 @@ export async function saveTimeOffSettings(form: FormData) {
     },
   }));
   back("saved=time-off#time-off");
+}
+
+const emailList = (v: FormDataEntryValue | null) =>
+  [...new Set(clean(v, 2000).toLowerCase().split(/[\s,;]+/).filter(Boolean))];
+
+export async function saveAthleticsSettings(form: FormData) {
+  const user = await requireMenu("settings");
+  const emails = emailList(form.get("alertEmails"));
+  const bad = emails.find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+  if (bad) back("error=" + encodeURIComponent(`"${bad}" doesn't look like an email.`) + "#athletics");
+  const types = form.getAll("membershipTypes").map((t) => String(t).slice(0, 120)).filter(Boolean);
+  const words = [...new Set(clean(form.get("nameContains"), 300).split(/[\n,]/).map((w) => w.trim().slice(0, 40)).filter(Boolean))];
+  const alertsOn = form.get("alertsOn") === "on";
+  await save(user, (s) => ({
+    ...s,
+    athletics: {
+      // The picker only lists types ABC has today; keep any saved ones it couldn't show.
+      membershipTypes: [...new Set([...types, ...form.getAll("keepTypes").map(String)])].slice(0, 100),
+      nameContains: words,
+      alertsOn,
+      alertEmails: emails.slice(0, 30),
+      // Turning emails on starts from today, so nobody gets a flood of everyone who ever joined.
+      alertsFrom: alertsOn ? (s.athletics.alertsOn && s.athletics.alertsFrom ? s.athletics.alertsFrom : todayET()) : undefined,
+    },
+  }));
+  back("saved=athletics#athletics");
+}
+
+export async function runAthleticsAlerts() {
+  await requireMenu("settings");
+  let msg: string;
+  try {
+    const run = await sendNewMemberAlerts();
+    msg = run.skipped ?? (run.sent ? `Emailed about ${run.sent} new member${run.sent === 1 ? "" : "s"}: ${run.names.join(", ")}.` : "No new Athletics members since the last email.");
+  } catch (err) {
+    console.error("[athletics] manual alert run failed", err);
+    msg = "Couldn't check ABC data just now. Try again in a minute.";
+  }
+  back("ran=" + encodeURIComponent(msg) + "#athletics");
+}
+
+export async function makeJobKey() {
+  const user = await requireMenu("settings");
+  await save(user, (s) => ({ ...s, jobKey: randomBytes(24).toString("base64url") }));
+  back("saved=jobs#jobs");
 }

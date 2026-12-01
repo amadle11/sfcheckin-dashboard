@@ -130,6 +130,9 @@ export interface AppSettings {
     emailManagersOnRequest: boolean;
     emailStaffOnDecision: boolean;
   };
+  athletics: AthleticsSettings;
+  /** Key the scheduled ABC import uses to ask the app to send new-member alerts. */
+  jobKey?: string;
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -137,4 +140,35 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   mail: { fromName: "Signature Fitness" },
   timeOff: { types: DEFAULT_TIME_OFF_TYPES, maxDays: 31, backdateDays: 30, emailManagersOnRequest: true, emailStaffOnDecision: true },
+  athletics: { membershipTypes: [], nameContains: ["Athletic"], alertsOn: false, alertEmails: [] },
 };
+
+// ---------------------------------------------------------------- athletics
+
+/** Which ABC memberships count as Athletics, and who hears about new ones. Set on App Settings. */
+export interface AthleticsSettings {
+  membershipTypes: string[]; // exact ABC membership type names
+  nameContains: string[]; // or any membership type whose name contains one of these
+  alertsOn: boolean;
+  alertEmails: string[];
+  alertsFrom?: string; // YYYY-MM-DD: members who joined before this never trigger an email
+}
+
+/** A note staff keep about one member. Stored in the app, not in ABC. */
+export interface MemberNote {
+  id: string;
+  memberId: string; // ABC member id
+  text: string;
+  author: string; // display name
+  authorEmail: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+/** One new-member email already sent, so nobody is emailed twice. Id is the ABC member id. */
+export interface MemberAlert {
+  memberId: string;
+  signDate: string | null;
+  sentAt: string;
+  sentTo: string[];
+}

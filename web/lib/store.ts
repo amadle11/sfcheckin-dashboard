@@ -2,7 +2,7 @@ import "server-only";
 import { promises as fs } from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
-import type { AppSettings, AppUser, Holiday, Item, StaffMember, TimeOffRequest } from "./types";
+import type { AppSettings, AppUser, Holiday, Item, MemberAlert, MemberNote, StaffMember, TimeOffRequest } from "./types";
 import { SEED_ITEMS } from "./seed";
 
 // Users and projects live here. Production uses Firestore in the sigfit
@@ -28,6 +28,13 @@ export interface Store {
   saveStaff(m: StaffMember): Promise<void>;
   deleteStaff(id: string): Promise<void>;
 
+  listMemberNotes(memberId: string): Promise<MemberNote[]>;
+  getMemberNote(id: string): Promise<MemberNote | null>;
+  saveMemberNote(n: MemberNote): Promise<void>;
+  deleteMemberNote(id: string): Promise<void>;
+  listMemberAlerts(): Promise<MemberAlert[]>;
+  saveMemberAlert(a: MemberAlert): Promise<void>;
+
   getSettings(): Promise<Partial<AppSettings> | null>;
   saveSettings(s: AppSettings): Promise<void>;
 
@@ -42,7 +49,8 @@ export interface VerificationToken {
   expires: string; // ISO
 }
 
-type Collection = "users" | "items" | "timeOff" | "holidays" | "staff" | "settings" | "verificationTokens";
+type Collection =
+  | "users" | "items" | "timeOff" | "holidays" | "staff" | "settings" | "verificationTokens" | "memberNotes" | "memberAlerts";
 const tokenKey = (identifier: string, token: string) => `${identifier}:${token}`.replace(/\//g, "_");
 
 export const newId = () => randomUUID();
@@ -105,6 +113,14 @@ class FileStore implements Store {
   listStaff() { return this.all<StaffMember>("staff"); }
   saveStaff(m: StaffMember) { return this.put("staff", m.id, m); }
   deleteStaff(id: string) { return this.del("staff", id); }
+  async listMemberNotes(memberId: string) {
+    return (await this.all<MemberNote>("memberNotes")).filter((n) => n.memberId === memberId);
+  }
+  getMemberNote(id: string) { return this.one<MemberNote>("memberNotes", id); }
+  saveMemberNote(n: MemberNote) { return this.put("memberNotes", n.id, n); }
+  deleteMemberNote(id: string) { return this.del("memberNotes", id); }
+  listMemberAlerts() { return this.all<MemberAlert>("memberAlerts"); }
+  saveMemberAlert(a: MemberAlert) { return this.put("memberAlerts", a.memberId, a); }
   getSettings() { return this.one<Partial<AppSettings>>("settings", "app"); }
   saveSettings(v: AppSettings) { return this.put("settings", "app", v); }
 
@@ -166,6 +182,15 @@ class FirestoreStore implements Store {
   listStaff() { return this.all<StaffMember>("staff"); }
   saveStaff(m: StaffMember) { return this.put("staff", m.id, m); }
   deleteStaff(id: string) { return this.del("staff", id); }
+  async listMemberNotes(memberId: string) {
+    const snap = await (await this.col("memberNotes")).where("memberId", "==", memberId).get();
+    return snap.docs.map((d) => d.data() as MemberNote);
+  }
+  getMemberNote(id: string) { return this.one<MemberNote>("memberNotes", id); }
+  saveMemberNote(n: MemberNote) { return this.put("memberNotes", n.id, n); }
+  deleteMemberNote(id: string) { return this.del("memberNotes", id); }
+  listMemberAlerts() { return this.all<MemberAlert>("memberAlerts"); }
+  saveMemberAlert(a: MemberAlert) { return this.put("memberAlerts", a.memberId, a); }
   getSettings() { return this.one<Partial<AppSettings>>("settings", "app"); }
   saveSettings(v: AppSettings) { return this.put("settings", "app", v); }
 

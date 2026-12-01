@@ -9,7 +9,7 @@ const CLEAN = `\`${PROJECT}.checkInData.checkin_clean\``;
 const RAW = `\`${PROJECT}.checkInData.checkins_raw\``;
 const CACHE_MS = 10 * 60 * 1000;
 
-export type Params = Record<string, string | number>;
+export type Params = Record<string, string | number | string[]>;
 export type Row = Record<string, unknown>;
 
 const g = globalThis as unknown as {
@@ -25,11 +25,11 @@ function client() {
   return g.__bq;
 }
 
-export async function query<T extends Row>(sql: string, params: Params = {}): Promise<T[]> {
+export async function query<T extends Row>(sql: string, params: Params = {}, opts: { fresh?: boolean } = {}): Promise<T[]> {
   const cache = (g.__bqCache ??= new Map());
   const key = sql + JSON.stringify(params);
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.rows as T[];
+  if (!opts.fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.rows as T[];
   const [rows] = await (await client()).query({ query: sql, params });
   // BigQuery returns DATE/DATETIME/TIMESTAMP as objects with a .value string.
   const plain = (rows as Row[]).map((r) =>
