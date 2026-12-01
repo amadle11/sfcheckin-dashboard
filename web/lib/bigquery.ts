@@ -7,7 +7,10 @@ import "server-only";
 export const PROJECT = process.env.BQ_PROJECT || "sigfit";
 const CLEAN = `\`${PROJECT}.checkInData.checkin_clean\``;
 const RAW = `\`${PROJECT}.checkInData.checkins_raw\``;
-const CACHE_MS = 10 * 60 * 1000;
+// Results are fresh for 10 minutes. After that a page still gets the last result right away
+// while a new one loads in the background, for up to 6 hours (the data changes hourly at most).
+const FRESH_MS = 10 * 60 * 1000;
+const STALE_MS = 6 * 60 * 60 * 1000;
 
 export type Params = Record<string, string | number | string[]>;
 export type Row = Record<string, unknown>;
@@ -15,6 +18,7 @@ export type Row = Record<string, unknown>;
 const g = globalThis as unknown as {
   __bq?: Promise<import("@google-cloud/bigquery").BigQuery>;
   __bqCache?: Map<string, { at: number; rows: Row[] }>;
+  __bqInflight?: Map<string, Promise<Row[]>>;
 };
 
 function client() {
@@ -25,20 +29,44 @@ function client() {
   return g.__bq;
 }
 
-export async function query<T extends Row>(sql: string, params: Params = {}, opts: { fresh?: boolean } = {}): Promise<T[]> {
-  const cache = (g.__bqCache ??= new Map());
-  const key = sql + JSON.stringify(params);
-  const hit = cache.get(key);
-  if (!opts.fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.rows as T[];
+async function run(sql: string, params: Params): Promise<Row[]> {
   const [rows] = await (await client()).query({ query: sql, params });
   // BigQuery returns DATE/DATETIME/TIMESTAMP as objects with a .value string.
-  const plain = (rows as Row[]).map((r) =>
+  return (rows as Row[]).map((r) =>
     Object.fromEntries(
       Object.entries(r).map(([k, v]) => [k, v && typeof v === "object" && "value" in v ? (v as { value: unknown }).value : v]),
     ),
   );
-  cache.set(key, { at: Date.now(), rows: plain });
-  return plain as T[];
+}
+
+/** Runs a query once even when several pages ask for it at the same moment, and remembers the result. */
+function load(key: string, sql: string, params: Params): Promise<Row[]> {
+  const inflight = (g.__bqInflight ??= new Map());
+  let p = inflight.get(key);
+  if (!p) {
+    p = run(sql, params)
+      .then((rows) => {
+        g.__bqCache!.set(key, { at: Date.now(), rows });
+        return rows;
+      })
+      .finally(() => inflight.delete(key));
+    inflight.set(key, p);
+  }
+  return p;
+}
+
+export async function query<T extends Row>(sql: string, params: Params = {}, opts: { fresh?: boolean } = {}): Promise<T[]> {
+  const cache = (g.__bqCache ??= new Map());
+  const key = sql + JSON.stringify(params);
+  if (opts.fresh) return (await run(sql, params)) as T[];
+  const hit = cache.get(key);
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (hit && age < FRESH_MS) return hit.rows as T[];
+  if (hit && age < STALE_MS) {
+    load(key, sql, params).catch((err) => console.error("[bigquery] background refresh", err));
+    return hit.rows as T[];
+  }
+  return (await load(key, sql, params)) as T[];
 }
 
 export const num = (v: unknown) => Number(v ?? 0);
@@ -73,15 +101,14 @@ export interface RecentCounts {
 }
 
 export async function recentCounts(): Promise<RecentCounts> {
-  const [r] = await query(
+  const [[r], [l]] = await Promise.all([query(
     `SELECT
        COUNTIF(DATE(checkin_datetime) = CURRENT_DATE('America/New_York')) AS today,
        COUNTIF(DATE(checkin_datetime) BETWEEN DATE_SUB(CURRENT_DATE('America/New_York'), INTERVAL 6 DAY) AND CURRENT_DATE('America/New_York')) AS last7,
        COUNTIF(DATE(checkin_datetime) BETWEEN DATE_SUB(CURRENT_DATE('America/New_York'), INTERVAL 13 DAY) AND DATE_SUB(CURRENT_DATE('America/New_York'), INTERVAL 7 DAY)) AS prior7
      FROM ${CLEAN}
      WHERE DATE(checkin_datetime) >= DATE_SUB(CURRENT_DATE('America/New_York'), INTERVAL 13 DAY)`,
-  );
-  const [l] = await query(`SELECT FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', MAX(loaded_at)) AS last_loaded FROM ${RAW}`);
+  ), query(`SELECT FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', MAX(loaded_at)) AS last_loaded FROM ${RAW}`)]);
   return { today: num(r?.today), last7: num(r?.last7), prior7: num(r?.prior7), lastLoaded: (l?.last_loaded as string) ?? null };
 }
 
@@ -116,16 +143,16 @@ export interface RangeReport {
 export async function rangeReport(start: string, end: string): Promise<RangeReport> {
   const p = { start, end };
   const where = `WHERE DATE(checkin_datetime) BETWEEN DATE(@start) AND DATE(@end)`;
-  const [k] = await query(
-    `SELECT COUNT(*) AS checkins, COUNT(DISTINCT agreement_number) AS members, COUNT(DISTINCT DATE(checkin_datetime)) AS days
-     FROM ${CLEAN} ${where}`, p);
-  const wd = await query(
-    `SELECT EXTRACT(DAYOFWEEK FROM checkin_datetime) AS d, COUNT(*) AS checkins FROM ${CLEAN} ${where} GROUP BY d ORDER BY d`, p);
-  const hr = await query(
-    `SELECT EXTRACT(HOUR FROM checkin_datetime) AS h, COUNT(*) AS checkins FROM ${CLEAN} ${where} GROUP BY h ORDER BY h`, p);
-  const top = await query(
-    `SELECT ANY_VALUE(member_name) AS name, COUNT(*) AS visits FROM ${CLEAN} ${where}
-     GROUP BY agreement_number ORDER BY visits DESC LIMIT 10`, p);
+  const [[k], wd, hr, top] = await Promise.all([
+    query(
+      `SELECT COUNT(*) AS checkins, COUNT(DISTINCT agreement_number) AS members, COUNT(DISTINCT DATE(checkin_datetime)) AS days
+       FROM ${CLEAN} ${where}`, p),
+    query(`SELECT EXTRACT(DAYOFWEEK FROM checkin_datetime) AS d, COUNT(*) AS checkins FROM ${CLEAN} ${where} GROUP BY d ORDER BY d`, p),
+    query(`SELECT EXTRACT(HOUR FROM checkin_datetime) AS h, COUNT(*) AS checkins FROM ${CLEAN} ${where} GROUP BY h ORDER BY h`, p),
+    query(
+      `SELECT ANY_VALUE(member_name) AS name, COUNT(*) AS visits FROM ${CLEAN} ${where}
+       GROUP BY agreement_number ORDER BY visits DESC LIMIT 10`, p),
+  ]);
   const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   // Monday first, like the Streamlit dashboard.
   const byWeekday = [2, 3, 4, 5, 6, 7, 1].map((d) => ({

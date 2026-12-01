@@ -71,6 +71,7 @@ except Exception:
     print("")' || true)
 gcloud run deploy "$SERVICE" --source web --region "$REGION" --quiet \
   --service-account "$SA" --allow-unauthenticated \
+  --min-instances 1 --cpu-boost \
   --update-env-vars "STORE=firestore,BQ_PROJECT=$PROJECT,AUTH_TRUST_HOST=true,ADMIN_EMAILS=$ADMIN_EMAIL,AUTH_GOOGLE_ID=${EXISTING_ID:-not-set-yet}" \
   --update-secrets "AUTH_SECRET=auth-secret:latest,AUTH_GOOGLE_SECRET=google-client-secret:latest"
 URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')

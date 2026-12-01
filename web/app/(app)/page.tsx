@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { SkeletonRow } from "@/components/Skeleton";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getAccess, homeFor } from "@/lib/access";
@@ -33,10 +35,10 @@ export default async function Overview() {
         </div>
       </div>
 
-      {can("checkin") && <CheckInRow />}
-      {can("athletics") && <AthleticsRow settings={settings} />}
-      {can("time-off-manage") && <TimeOffRow />}
-      {can("projects") && <ProjectsRow user={user} />}
+      {can("checkin") && <Suspense fallback={<SkeletonRow title="Check-In" />}><CheckInRow /></Suspense>}
+      {can("athletics") && <Suspense fallback={<SkeletonRow title="Athletics" />}><AthleticsRow settings={settings} /></Suspense>}
+      {can("time-off-manage") && <Suspense fallback={<SkeletonRow title="Time Off" />}><TimeOffRow /></Suspense>}
+      {can("projects") && <Suspense fallback={<SkeletonRow title="Priority projects" />}><ProjectsRow user={user} /></Suspense>}
     </>
   );
 }
@@ -55,6 +57,8 @@ function Row({ title, href, children }: { title: string; href: string; children:
 
 async function CheckInRow() {
   const { start, end } = rangeDates("30d");
+  // Started together with the rest, but allowed to fail on its own.
+  const membersP = memberSummary().catch(() => null);
   let data;
   try {
     data = await Promise.all([recentCounts(), yearToDate(), dailyCounts(start, end)]);
@@ -64,7 +68,7 @@ async function CheckInRow() {
   }
   const [recent, ytd, daily] = data;
   const [prev, cur] = ytd.years.slice(-2);
-  const members = await memberSummary().catch(() => null);
+  const members = await membersP;
   const trend = daily.map((d) => ({ day: shortDate(d.date), checkins: d.checkins }));
   return (
     <Row title="Check-In" href="/checkin">
