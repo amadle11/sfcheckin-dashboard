@@ -3,10 +3,11 @@ import { getSettings } from "./settings";
 import { store } from "./store";
 import { sendMail } from "./notify";
 import { canSee } from "./access";
+import { recentAthleticsSignups } from "./abc";
 import { athleticsJoinedSince, isConfigured, type NewMember } from "./athletics";
 
 // Emails the people on Settings › Athletics when someone new joins an Athletics membership.
-// The hourly ABC import calls this right after it pulls in newly added or changed members; admins can also
+// Google Cloud Scheduler calls this every hour (and the ABC import after it runs); admins can also
 // run it from Settings. Each member is only ever emailed about once.
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -28,9 +29,17 @@ export async function sendNewMemberAlerts(baseUrl?: string): Promise<AlertRun> {
   if (!isConfigured(a)) return { sent: 0, names: [], skipped: "No memberships are marked as Athletics yet." };
 
   const s = await store();
-  const [joined, done] = await Promise.all([athleticsJoinedSince(a, a.alertsFrom || todayET()), s.listMemberAlerts()]);
+  const from = a.alertsFrom || todayET();
+  // BigQuery has everyone the import has loaded; ABC directly catches signups since the last import.
+  const [fromBq, fromAbc, done] = await Promise.all([
+    athleticsJoinedSince(a, from),
+    recentAthleticsSignups(a, from).catch((err) => { console.error("[athletics] ABC check failed", err); return []; }),
+    s.listMemberAlerts(),
+  ]);
   const already = new Set(done.map((d) => d.memberId));
-  const fresh = joined.filter((m) => !already.has(m.memberId));
+  const joined = new Map([...fromBq, ...fromAbc].map((m) => [m.memberId, m]));
+  const fresh = [...joined.values()].filter((m) => !already.has(m.memberId))
+    .sort((x, y) => (x.signDate ?? "").localeCompare(y.signDate ?? "") || x.name.localeCompare(y.name));
   if (!fresh.length) return { sent: 0, names: [] };
 
   const cc = (a.alertCc ?? []).filter((e) => !a.alertEmails.includes(e));

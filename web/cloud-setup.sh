@@ -21,7 +21,7 @@ ADMIN_EMAIL=${INPUT:-$ADMIN_EMAIL}
 
 say "1/5  Turning on Cloud Run, Firestore, Secret Manager and build services (1-2 min)"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-  firestore.googleapis.com secretmanager.googleapis.com sheets.googleapis.com
+  firestore.googleapis.com secretmanager.googleapis.com sheets.googleapis.com cloudscheduler.googleapis.com
 
 say "2/5  Firestore database for people and projects"
 if ! gcloud firestore databases describe --database="(default)" >/dev/null 2>&1; then
@@ -61,6 +61,23 @@ if ! gcloud secrets describe auth-secret >/dev/null 2>&1; then
 fi
 gcloud secrets describe google-client-secret >/dev/null 2>&1 || secret google-client-secret "not-set-yet"
 
+# ABC API keys, so the app can check ABC for new Athletics signups every hour.
+# Asked once; the same App ID / App Key as the GitHub secrets ABC_APP_ID / ABC_APP_KEY.
+ABC_SECRETS=""
+if ! gcloud secrets describe abc-app-id >/dev/null 2>&1; then
+  echo
+  echo "ABC API keys (same as in GitHub; leave blank to skip for now)."
+  read -r -p "ABC App ID: " ABC_ID
+  read -r -s -p "ABC App Key (hidden): " ABC_KEY; echo
+  if [ -n "$ABC_ID" ] && [ -n "$ABC_KEY" ]; then
+    secret abc-app-id "$ABC_ID"
+    secret abc-app-key "$ABC_KEY"
+  fi
+fi
+if gcloud secrets describe abc-app-id >/dev/null 2>&1; then
+  ABC_SECRETS=",ABC_APP_ID=abc-app-id:latest,ABC_APP_KEY=abc-app-key:latest"
+fi
+
 say "4/5  Building and deploying the app (3-5 min)"
 EXISTING_ID=$(gcloud run services describe "$SERVICE" --region "$REGION" --format=json 2>/dev/null | python3 -c '
 import json, sys
@@ -73,9 +90,26 @@ gcloud run deploy "$SERVICE" --source web --region "$REGION" --quiet \
   --service-account "$SA" --allow-unauthenticated \
   --min-instances 1 --cpu-boost \
   --update-env-vars "STORE=firestore,BQ_PROJECT=$PROJECT,AUTH_TRUST_HOST=true,ADMIN_EMAILS=$ADMIN_EMAIL,AUTH_GOOGLE_ID=${EXISTING_ID:-not-set-yet}" \
-  --update-secrets "AUTH_SECRET=auth-secret:latest,AUTH_GOOGLE_SECRET=google-client-secret:latest"
+  --update-secrets "AUTH_SECRET=auth-secret:latest,AUTH_GOOGLE_SECRET=google-client-secret:latest$ABC_SECRETS"
 URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
 gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_URL=$URL,AUTH_URL=$URL" --quiet >/dev/null
+
+# Hourly Athletics new-member check (Cloud Scheduler calls the app with the key from Settings > Scheduled jobs).
+JOB_KEY=$(curl -fsS -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  "https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents/settings/app?mask.fieldPaths=jobKey" 2>/dev/null \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin).get("fields",{}).get("jobKey",{}).get("stringValue",""))' 2>/dev/null || true)
+if [ -n "$JOB_KEY" ]; then
+  JOB_ARGS=(--location "$REGION" --schedule "5 * * * *" --time-zone "America/New_York"
+    --uri "$URL/api/jobs/athletics" --http-method POST --attempt-deadline 180s)
+  if gcloud scheduler jobs describe athletics-new-members --location "$REGION" >/dev/null 2>&1; then
+    gcloud scheduler jobs update http athletics-new-members "${JOB_ARGS[@]}" --update-headers "Authorization=Bearer $JOB_KEY" --quiet >/dev/null
+  else
+    gcloud scheduler jobs create http athletics-new-members "${JOB_ARGS[@]}" --headers "Authorization=Bearer $JOB_KEY" --quiet >/dev/null
+  fi
+  echo "Hourly Athletics check scheduled (5 past every hour)."
+else
+  echo "No key under Settings > Scheduled jobs yet, so the hourly Athletics check isn't scheduled. Make one and re-run."
+fi
 
 if [ -n "$EXISTING_ID" ] && [ "$EXISTING_ID" != "not-set-yet" ]; then
   say "Done. The app is updated: $URL"
