@@ -156,7 +156,7 @@ export async function notifyManagers(r: TimeOffRequest) {
   await sendMail({
     bcc: to,
     subject: `Time-off request: ${r.staffName}, ${fmtRange(r.start, r.end)}`,
-    text: `${r.staffName} asked for ${r.type} on ${fmtRange(r.start, r.end)} (${r.days} day${r.days === 1 ? "" : "s"}).${r.note ? `\n\nNote: ${r.note}` : ""}\n\n${link ? `Approve or reject it: ${link}` : "Approve or reject it in Time Off (Internal)."}`,
+    text: `${r.staffName} asked for ${r.type} on ${fmtRange(r.start, r.end)} (${r.days} day${r.days === 1 ? "" : "s"}).${r.note ? `\n\nNote: ${r.note}` : ""}\n\n${link ? `Approve or reject it: ${link}` : "Approve or reject it in Time Off › Manage."}`,
   });
 }
 

@@ -50,12 +50,12 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
       <div className="page-head">
         <div>
           <h1>Time Off</h1>
-          <div className="muted">{manager ? "External · what staff see" : "Not available = someone is already off"}</div>
+          <div className="muted">Not available means someone is already off that day</div>
         </div>
         {manager && (
           <ViewSwitch items={[
-            { href: `/time-off/manage?month=${month}`, label: "Internal", active: false },
-            { href: `/time-off?month=${month}`, label: "External", active: true },
+            { href: `/time-off/manage?month=${month}`, label: "Manage", active: false },
+            { href: `/time-off?month=${month}`, label: "Calendar", active: true },
           ]} />
         )}
       </div>
