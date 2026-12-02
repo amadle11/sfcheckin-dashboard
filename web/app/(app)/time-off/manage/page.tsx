@@ -60,12 +60,12 @@ export default async function TimeOffManagerPage({
       <div className="page-head">
         <div>
           <h1>Time Off</h1>
-          <div className="muted">Internal · names and approvals</div>
+          <div className="muted">Requests, approvals and staff</div>
         </div>
         <div className="row head-actions">
         <ViewSwitch items={[
-          { href: `/time-off/manage?month=${month}`, label: "Internal", active: true },
-          { href: `/time-off?month=${month}`, label: "External", active: false },
+          { href: `/time-off/manage?month=${month}`, label: "Manage", active: true },
+          { href: `/time-off?month=${month}`, label: "Calendar", active: false },
         ]} />
         <details className="add">
           <summary className="btn primary">+ Add time off</summary>

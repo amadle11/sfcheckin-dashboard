@@ -53,7 +53,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const [users, settings, canEmail] = await Promise.all([(await store()).listUsers(), getSettings(), mailEnabled()]);
   const pages: PickerPage[] = GRANTABLE.filter((p) => isEnabled(p, settings)).map((p) => ({
-    key: p.key, label: p.label === "Time Off" ? (p.key === "time-off-manage" ? "Time Off · Internal" : "Time Off · External") : p.label,
+    key: p.key, label: p.label === "Time Off" ? (p.key === "time-off-manage" ? "Time Off · Manage" : "Time Off · Calendar") : p.label,
     section: sectionLabel(p.section), grants: p.grants,
   }));
   const sorted = users.sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));

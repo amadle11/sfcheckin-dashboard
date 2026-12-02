@@ -66,8 +66,8 @@ export const PAGES: Page[] = [
   { key: "sales", label: "Sales & Commissions", href: "/area/sales", section: "reporting", hiddenByDefault: true },
   { key: "juice-bar", label: "Juice Bar", href: "/area/juice-bar", section: "reporting", hiddenByDefault: true },
 
-  { key: "time-off-manage", label: "Time Off", href: "/time-off/manage", section: "operations", grants: "Internal calendar: names, approvals" },
-  { key: "time-off", label: "Time Off", href: "/time-off", section: "operations", grants: "External calendar: request days off" },
+  { key: "time-off-manage", label: "Time Off", href: "/time-off/manage", section: "operations", grants: "Manage: names, approvals, staff" },
+  { key: "time-off", label: "Time Off", href: "/time-off", section: "operations", grants: "Calendar: request days off" },
 
   { key: "admin", label: "People", href: "/admin", section: "admin", adminOnly: true },
   { key: "settings", label: "Settings", href: "/settings", section: "admin", adminOnly: true },
