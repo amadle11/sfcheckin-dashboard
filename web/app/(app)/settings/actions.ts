@@ -81,7 +81,8 @@ const emailList = (v: FormDataEntryValue | null) =>
 export async function saveAthleticsSettings(form: FormData) {
   const user = await requirePage("settings");
   const emails = emailList(form.get("alertEmails"));
-  const bad = emails.find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+  const cc = emailList(form.get("alertCc")).filter((e) => !emails.includes(e));
+  const bad = [...emails, ...cc].find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
   if (bad) back("error=" + encodeURIComponent(`"${bad}" doesn't look like an email.`) + "#athletics");
   const types = form.getAll("membershipTypes").map((t) => String(t).slice(0, 120)).filter(Boolean);
   const words = [...new Set(clean(form.get("nameContains"), 300).split(/[\n,]/).map((w) => w.trim().slice(0, 40)).filter(Boolean))];
@@ -94,6 +95,7 @@ export async function saveAthleticsSettings(form: FormData) {
       nameContains: words,
       alertsOn,
       alertEmails: emails.slice(0, 30),
+      alertCc: cc.slice(0, 30),
       // Turning emails on starts from today, so nobody gets a flood of everyone who ever joined.
       alertsFrom: alertsOn ? (s.athletics.alertsOn && s.athletics.alertsFrom ? s.athletics.alertsFrom : todayET()) : undefined,
     },

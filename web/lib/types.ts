@@ -151,6 +151,7 @@ export interface AthleticsSettings {
   nameContains: string[]; // or any membership type whose name contains one of these
   alertsOn: boolean;
   alertEmails: string[];
+  alertCc?: string[]; // copied on every new-member email
   alertsFrom?: string; // YYYY-MM-DD: members who joined before this never trigger an email
 }
 

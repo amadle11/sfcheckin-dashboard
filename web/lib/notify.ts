@@ -12,19 +12,19 @@ export async function mailEnabled(): Promise<boolean> {
  * Returns true if the email went out. A failed email never throws unless `throwOnError`.
  */
 export async function sendMail(
-  msg: { to?: string[]; bcc?: string[]; subject: string; text: string; html?: string },
+  msg: { to?: string[]; cc?: string[]; bcc?: string[]; subject: string; text: string; html?: string },
   opts: { throwOnError?: boolean } = {},
 ): Promise<boolean> {
   const cfg = await mailConfig();
   if (!cfg) {
-    console.log(`[notify] no sending email set up; would email ${(msg.to ?? []).length + (msg.bcc ?? []).length} recipient(s): ${msg.subject}`);
+    console.log(`[notify] no sending email set up; would email ${(msg.to ?? []).length + (msg.cc ?? []).length + (msg.bcc ?? []).length} recipient(s): ${msg.subject}`);
     if (opts.throwOnError) throw new Error("No sending email is set up yet. Add one on the Settings page.");
     return false;
   }
   try {
     const nodemailer = await import("nodemailer");
     const transport = nodemailer.createTransport(cfg.transport);
-    await transport.sendMail({ from: cfg.from, to: msg.to, bcc: msg.bcc, subject: `[Sig Fit] ${msg.subject}`, text: msg.text, html: msg.html });
+    await transport.sendMail({ from: cfg.from, to: msg.to, cc: msg.cc?.length ? msg.cc : undefined, bcc: msg.bcc, subject: `[Sig Fit] ${msg.subject}`, text: msg.text, html: msg.html });
     return true;
   } catch (err) {
     console.error("[notify] email failed", err);

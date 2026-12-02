@@ -51,14 +51,16 @@ jobs:
           [ "$MODE" = "probe" ] && ARGS="$ARGS --probe"
           [ "$MODE" = "discover" ] && ARGS="$ARGS --discover"
           [ "$MODE" = "members" ] && ARGS="$ARGS --members"
+          [ "$MODE" = "normal" ] && [ -z "$START" ] && ARGS="$ARGS --recent-members"
           [ -n "$START" ] && ARGS="$ARGS --start $START"
           [ -n "$END" ] && ARGS="$ARGS --end $END"
           [ "$MODE" = "group-fitness" ] && exit 0
           python ingest/abc_to_bigquery.py $ARGS
       # Athletics: ask the app to email the new-member list about anyone who just joined.
+      # Runs after every import (hourly pass updates recently added members first).
       # Needs APP_URL and APP_JOB_KEY (from the app's App Settings > Scheduled jobs) as secrets.
       - name: Athletics new-member emails
-        if: ${{ (inputs.mode || (github.event.schedule == '0 9 * * *' && 'members') || 'normal') == 'members' }}
+        if: ${{ contains(fromJSON('["members","normal"]'), inputs.mode || (github.event.schedule == '0 9 * * *' && 'members') || 'normal') }}
         continue-on-error: true
         env:
           APP_URL: ${{ secrets.APP_URL }}

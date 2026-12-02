@@ -187,12 +187,18 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 </div>
               </div>
               <div className="field">
-                <label>&nbsp;</label>
+                <label htmlFor="alertCc">CC</label>
+                <textarea id="alertCc" name="alertCc" defaultValue={(ath.alertCc ?? []).join("\n")} placeholder="One email per line" style={{ minHeight: 90 }} />
+                <div className="small muted">Copied on every new-member email.</div>
+              </div>
+            </div>
+            <div className="field">
+              <div>
                 <label style={{ fontWeight: 400, display: "flex", gap: 8 }}>
                   <input type="checkbox" name="alertsOn" defaultChecked={ath.alertsOn} /> Send new-member emails
                 </label>
                 <p className="small muted">
-                  Checked each morning after the ABC refresh.
+                  Checked every hour, right after the ABC import.
                   {ath.alertsOn && ath.alertsFrom && <> Covers members who joined on or after {new Date(ath.alertsFrom + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.</>}
                   {!mail && <> Needs <a href="#email">Email</a> set up first.</>}
                 </p>
