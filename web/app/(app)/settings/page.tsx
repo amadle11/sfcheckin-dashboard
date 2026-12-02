@@ -3,8 +3,8 @@ import { canSee, isEnabled, requirePage } from "@/lib/access";
 import { SECTIONS, TOGGLEABLE } from "@/lib/pages";
 import { store } from "@/lib/store";
 import { getSettings, mailConfig } from "@/lib/settings";
-import { makeJobKey, runAthleticsAlerts, saveAthleticsSettings, saveMail, saveModules, saveTimeOffSettings, sendTest } from "./actions";
-import { membershipTypes } from "@/lib/athletics";
+import { makeJobKey, runAthleticsAlerts, sendAthleticsSample, saveAthleticsSettings, saveMail, saveModules, saveTimeOffSettings, sendTest } from "./actions";
+import { isConfigured, membershipTypes } from "@/lib/athletics";
 import { saveUser } from "../admin/actions";
 
 export const metadata = { title: "Settings · Signature Fitness" };
@@ -209,6 +209,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {ath.alertsOn && (
             <form action={runAthleticsAlerts} style={{ marginTop: 10 }}>
               <button className="btn" type="submit">Check for new members now</button>
+            </form>
+          )}
+          {isConfigured(ath) && (
+            <form action={sendAthleticsSample} style={{ marginTop: 10 }}>
+              <button className="btn" type="submit">Send me a sample email</button>
             </form>
           )}
         </div>

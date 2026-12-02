@@ -9,7 +9,7 @@ import { sendMail } from "@/lib/notify";
 import type { AppSettings } from "@/lib/types";
 import { TOGGLEABLE } from "@/lib/pages";
 import { randomBytes } from "crypto";
-import { sendNewMemberAlerts, todayET } from "@/lib/athleticsAlerts";
+import { sendNewMemberAlerts, sendSampleAlert, todayET } from "@/lib/athleticsAlerts";
 
 const clean = (v: FormDataEntryValue | null, max = 200) => String(v ?? "").trim().slice(0, max);
 const back = (q: string) => redirect(`/settings?${q}`);
@@ -112,6 +112,18 @@ export async function runAthleticsAlerts() {
   } catch (err) {
     console.error("[athletics] manual alert run failed", err);
     msg = "Couldn't check ABC data just now. Try again in a minute.";
+  }
+  back("ran=" + encodeURIComponent(msg) + "#athletics");
+}
+
+export async function sendAthleticsSample() {
+  const user = await requirePage("settings");
+  let msg: string;
+  try {
+    msg = await sendSampleAlert(user.email);
+  } catch (err) {
+    console.error("[athletics] sample failed", err);
+    msg = "Couldn't send the sample just now. Try again in a minute.";
   }
   back("ran=" + encodeURIComponent(msg) + "#athletics");
 }
