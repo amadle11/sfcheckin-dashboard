@@ -4,12 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePage } from "@/lib/access";
 import { store } from "@/lib/store";
-import { sendMail } from "@/lib/notify";
+import { sendInvite } from "@/lib/signInEmail";
 import { GRANTABLE, ROLES, type Role } from "@/lib/pages";
 import type { AppUser } from "@/lib/types";
 
 const back = (q: string) => redirect(`/admin?${q}`);
-const appUrl = () => (process.env.APP_URL || process.env.AUTH_URL || "").replace(/\/$/, "");
 
 export async function saveUser(form: FormData) {
   const admin = await requirePage("admin");
@@ -42,11 +41,12 @@ export async function saveUser(form: FormData) {
 
   let note = existing ? "saved" : "added";
   if (form.get("invite") === "on" && user.active) {
-    const link = appUrl() ? `${appUrl()}/signin` : "";
-    const sent = await sendMail({
-      to: [email],
-      subject: "You have access to the Signature Fitness app",
-      text: `Hi ${user.name},\n\n${admin.name} gave you access to the Signature Fitness app.\n\n${link ? `Sign in: ${link}\n\n` : ""}Use this email address (${email}) to sign in, with Google or a one-time email link.`,
+    const pagesNow = user.role === "admin" ? [] : user.pages ?? [];
+    const sent = await sendInvite({
+      email,
+      firstName: user.name.split(" ")[0],
+      invitedBy: admin.name,
+      timeOffOnly: user.role !== "admin" && pagesNow.length > 0 && pagesNow.every((p) => p === "time-off"),
     });
     if (sent) {
       user.invitedAt = new Date().toISOString();
