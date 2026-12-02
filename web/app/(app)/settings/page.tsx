@@ -3,8 +3,8 @@ import { canSee, isEnabled, requirePage } from "@/lib/access";
 import { SECTIONS, TOGGLEABLE } from "@/lib/pages";
 import { store } from "@/lib/store";
 import { getSettings, mailConfig } from "@/lib/settings";
-import { makeJobKey, runAthleticsAlerts, saveAthleticsSettings, saveMail, saveModules, saveTimeOffSettings, sendTest } from "./actions";
-import { membershipTypes } from "@/lib/athletics";
+import { makeJobKey, runAthleticsAlerts, sendAthleticsSample, saveAthleticsSettings, saveMail, saveModules, saveTimeOffSettings, sendTest } from "./actions";
+import { isConfigured, membershipTypes } from "@/lib/athletics";
 import { saveUser } from "../admin/actions";
 
 export const metadata = { title: "Settings · Signature Fitness" };
@@ -183,7 +183,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <label htmlFor="alertEmails">Email these people when a new Athletics member joins</label>
                 <textarea id="alertEmails" name="alertEmails" defaultValue={ath.alertEmails.join("\n")} placeholder="One email per line" style={{ minHeight: 90 }} />
                 <div className="small muted">
-                  Recipients need Athletics access to open the link{athUsers.length > 0 && <> (has it: {athUsers.map((u) => u.name).join(", ")})</>}.
+                  The email links to the app only when everyone on it has Athletics access{athUsers.length > 0 && <> (has it: {athUsers.map((u) => u.name).join(", ")})</>}.
                 </div>
               </div>
               <div className="field">
@@ -209,6 +209,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {ath.alertsOn && (
             <form action={runAthleticsAlerts} style={{ marginTop: 10 }}>
               <button className="btn" type="submit">Check for new members now</button>
+            </form>
+          )}
+          {isConfigured(ath) && (
+            <form action={sendAthleticsSample} style={{ marginTop: 10 }}>
+              <button className="btn" type="submit">Send me a sample email</button>
             </form>
           )}
         </div>

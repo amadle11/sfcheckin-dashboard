@@ -2,6 +2,7 @@ import "server-only";
 import { getSettings } from "./settings";
 import { store } from "./store";
 import { sendMail } from "./notify";
+import { canSee } from "./access";
 import { athleticsJoinedSince, isConfigured, type NewMember } from "./athletics";
 
 // Emails the people on Settings › Athletics when someone new joins an Athletics membership.
@@ -32,16 +33,43 @@ export async function sendNewMemberAlerts(baseUrl?: string): Promise<AlertRun> {
   const fresh = joined.filter((m) => !already.has(m.memberId));
   if (!fresh.length) return { sent: 0, names: [] };
 
-  const root = (process.env.APP_URL || baseUrl || "").replace(/\/$/, "");
-  const link = (m: NewMember) => (root ? `${root}/athletics/${encodeURIComponent(m.memberId)}` : "");
-  const msg = fresh.length === 1 ? single(fresh[0], link(fresh[0])) : digest(fresh, link, root);
   const cc = (a.alertCc ?? []).filter((e) => !a.alertEmails.includes(e));
+  const msg = await buildMessage(fresh, [...a.alertEmails, ...cc], baseUrl);
   const ok = await sendMail({ ...msg, to: a.alertEmails, cc });
   if (!ok) return { sent: 0, names: [], skipped: "The email didn't send. Check Email on Settings." };
 
   const sentAt = new Date().toISOString();
   await Promise.all(fresh.map((m) => s.saveMemberAlert({ memberId: m.memberId, signDate: m.signDate, sentAt, sentTo: [...a.alertEmails, ...cc] })));
   return { sent: fresh.length, names: fresh.map((m) => m.name) };
+}
+
+/** The email as the people on the list get it. Links to the app only if every one of them can open the Athletics page. */
+async function buildMessage(fresh: NewMember[], recipients: string[], baseUrl?: string) {
+  const [settings, users] = await Promise.all([getSettings(), store().then((s) => s.listUsers())]);
+  const allCanOpen = recipients.every((e) => {
+    const u = users.find((x) => x.email === e.toLowerCase());
+    return !!u && u.active && canSee(u, "athletics", settings);
+  });
+  const root = allCanOpen ? (process.env.APP_URL || baseUrl || "").replace(/\/$/, "") : "";
+  const link = (m: NewMember) => (root ? `${root}/athletics/${encodeURIComponent(m.memberId)}` : "");
+  return fresh.length === 1 ? single(fresh[0], link(fresh[0])) : digest(fresh, link, root);
+}
+
+/**
+ * Emails only `to` a copy of what the list would get, using the newest Athletics member.
+ * Nothing is recorded, so that member can still trigger a real email.
+ */
+export async function sendSampleAlert(to: string): Promise<string> {
+  const { athletics: a } = await getSettings();
+  if (!isConfigured(a)) return "No memberships are marked as Athletics yet.";
+  const since = new Date(Date.now() - 60 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const joined = await athleticsJoinedSince(a, since);
+  const newest = joined[joined.length - 1];
+  if (!newest) return "No Athletics members joined in the last 60 days to use as a sample.";
+  const cc = (a.alertCc ?? []).filter((e) => !a.alertEmails.includes(e));
+  const msg = await buildMessage([newest], a.alertEmails.length ? [...a.alertEmails, ...cc] : [to]);
+  const ok = await sendMail({ ...msg, subject: `SAMPLE - ${msg.subject}`, to: [to] });
+  return ok ? `Sample sent to ${to} (only you).` : "The email didn't send. Check Email on Settings.";
 }
 
 const footer = "You get this because you're on the new Athletics member list in the Signature Fitness app.";
