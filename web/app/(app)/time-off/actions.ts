@@ -6,6 +6,7 @@ import { requirePage } from "@/lib/access";
 import { newId, store } from "@/lib/store";
 import { addDays, dayCount, isMine, isYmd, notifyManagers, notifyRequester, today } from "@/lib/timeOff";
 import { getSettings } from "@/lib/settings";
+import { sendInvite } from "@/lib/signInEmail";
 import type { AppUser, StaffMember, TimeOffRequest, TimeOffType } from "@/lib/types";
 
 const clean = (v: FormDataEntryValue | null, max = 300) => String(v ?? "").trim().slice(0, max);
@@ -185,6 +186,48 @@ export async function allowSignIn(form: FormData) {
   }
   refresh();
   revalidatePath("/admin");
+}
+
+/**
+ * Admins only: emails the welcome invite. With an id, just that person (sent again if asked);
+ * without one, every active roster person with an email who hasn't been invited yet.
+ * People without a login get one as Staff (external Time Off only).
+ */
+export async function inviteStaff(form: FormData) {
+  const admin = await requirePage("admin");
+  const s = await store();
+  const id = clean(form.get("id"), 80);
+  const roster = (await s.listStaff()).filter((m) => m.email && (id ? m.id === id : m.active));
+  let sent = 0;
+  let failed = 0;
+  for (const m of roster) {
+    const email = m.email!;
+    const existing = await s.getUser(email);
+    if (!id && existing?.invitedAt) continue;
+    if (existing && !existing.active && !id) continue; // paused on purpose
+    const user: AppUser = existing
+      ? { ...existing, active: true }
+      : { email, name: m.name.split(" ")[0], role: "staff", pages: ["time-off"], menus: [], active: true, createdAt: new Date().toISOString() };
+    const pages = user.role === "admin" ? [] : user.pages ?? [];
+    const ok = await sendInvite({
+      email,
+      firstName: m.name.split(" ")[0],
+      invitedBy: admin.name,
+      timeOffOnly: user.role !== "admin" && pages.length > 0 && pages.every((p) => p === "time-off"),
+    });
+    if (ok) {
+      user.invitedAt = new Date().toISOString();
+      user.invitedBy = admin.email;
+      sent++;
+    } else failed++;
+    await s.saveUser(user);
+  }
+  refresh();
+  revalidatePath("/admin");
+  const msg = failed
+    ? `${failed} invite${failed === 1 ? "" : "s"} didn't send. Check the sending email on Settings.`
+    : "";
+  redirect(`/time-off/manage?tab=staff&invited=${sent}${msg ? `&error=${encodeURIComponent(msg)}` : ""}`);
 }
 
 // ------------------------------------------------------------------ one-time import

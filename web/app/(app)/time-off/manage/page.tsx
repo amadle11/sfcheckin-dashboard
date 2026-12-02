@@ -8,7 +8,7 @@ import {
 import { TIME_OFF_STATUS_LABEL, type TimeOffRequest } from "@/lib/types";
 import { getSettings } from "@/lib/settings";
 import {
-  addForStaff, allowSignIn, decideRequest, importFromSheets, removeHoliday, saveHoliday, saveStaffMember,
+  addForStaff, allowSignIn, decideRequest, importFromSheets, inviteStaff, removeHoliday, saveHoliday, saveStaffMember,
 } from "../actions";
 import { store } from "@/lib/store";
 
@@ -33,7 +33,7 @@ const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w === "person" ? 
 export default async function TimeOffManagerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; tab?: string; year?: string; imported?: string; error?: string }>;
+  searchParams: Promise<{ month?: string; tab?: string; year?: string; imported?: string; invited?: string; error?: string }>;
 }) {
   const user = await requirePage("time-off-manage");
   const isAdmin = user.role === "admin";
@@ -97,6 +97,7 @@ export default async function TimeOffManagerPage({
       </div>
 
       {sp.error && <div className="notice">{sp.error}</div>}
+      {sp.invited && Number(sp.invited) > 0 && <div className="notice good">Sent {plural(Number(sp.invited), "invite")}.</div>}
       <div className="grid grid-3 stat-row">
         <div className={`card stat ${pending.length ? "hot" : ""}`}>
           <div className="label">Waiting for approval</div>
@@ -139,18 +140,12 @@ export default async function TimeOffManagerPage({
                     <div className="muted">Nobody else is out then.</div>
                   )}
                 </div>
-                <div className="row actions">
-                  <form action={decideRequest}>
-                    <input type="hidden" name="id" value={r.id} />
-                    <input type="hidden" name="decision" value="approved" />
-                    <button className="btn primary small" type="submit">Approve</button>
-                  </form>
-                  <form action={decideRequest}>
-                    <input type="hidden" name="id" value={r.id} />
-                    <input type="hidden" name="decision" value="rejected" />
-                    <button className="btn small" type="submit">Reject</button>
-                  </form>
-                </div>
+                <form action={decideRequest} className="row actions">
+                  <input type="hidden" name="id" value={r.id} />
+                  <input name="decisionNote" type="text" maxLength={300} placeholder="Note to them (optional)" aria-label="Note to them" className="decision-note" />
+                  <button className="btn primary small" type="submit" name="decision" value="approved">Approve</button>
+                  <button className="btn small" type="submit" name="decision" value="rejected">Reject</button>
+                </form>
               </div>
             );
           })}
@@ -292,15 +287,34 @@ function TotalsTab({ requests, year, month }: { requests: TimeOffRequest[]; year
 
 async function StaffTab({ isAdmin, staff, requests, now }: { isAdmin: boolean; staff: { id: string; name: string; email?: string; phone?: string; active: boolean }[]; requests: TimeOffRequest[]; now: string }) {
   const users = isAdmin ? await (await store()).listUsers() : [];
-  const canSignIn = (email?: string) => !!email && users.some((u) => u.email === email && u.active);
+  const login = (email?: string) => (email ? users.find((u) => u.email === email) : undefined);
+  const toInvite = staff.filter((m) => {
+    const u = login(m.email);
+    return m.active && m.email && !u?.invitedAt && u?.active !== false;
+  });
+  const noEmail = staff.filter((m) => m.active && !m.email);
   return (
     <div className="card table-wrap">
-      <h2>Staff roster ({staff.length})</h2>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <h2 style={{ margin: 0 }}>Staff roster ({staff.length})</h2>
+        {isAdmin && toInvite.length > 0 && (
+          <form action={inviteStaff}>
+            <button className="btn primary small" type="submit">Invite {plural(toInvite.length, "person")}</button>
+          </form>
+        )}
+      </div>
+      {isAdmin && (toInvite.length > 0 || noEmail.length > 0) && (
+        <p className="small muted">
+          {toInvite.length > 0 && <>Each gets an email with a link to request time off. </>}
+          {noEmail.length > 0 && <>{noEmail.map((m) => m.name).join(", ")} {noEmail.length === 1 ? "needs" : "need"} an email first.</>}
+        </p>
+      )}
       <table>
         <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Next time off</th>{isAdmin && <th>Sign-in</th>}<th></th></tr></thead>
         <tbody>
           {staff.map((m) => {
             const next = requests.filter((r) => r.staffName === m.name && r.end >= now).sort((a, b) => a.start.localeCompare(b.start))[0];
+            const u = login(m.email);
             return (
               <tr key={m.id}>
                 <td><b>{m.name}</b>{!m.active && <> <span className="pill">Inactive</span></>}</td>
@@ -309,12 +323,19 @@ async function StaffTab({ isAdmin, staff, requests, now }: { isAdmin: boolean; s
                 <td className="small">{next ? fmtRange(next.start, next.end) : <span className="muted">–</span>}</td>
                 {isAdmin && (
                   <td>
-                    {canSignIn(m.email) ? <span className="pill approved">Can sign in</span> : m.email ? (
-                      <form action={allowSignIn}>
-                        <input type="hidden" name="id" value={m.id} />
-                        <button className="btn small" type="submit">Allow sign-in</button>
-                      </form>
-                    ) : <span className="small muted">Needs email</span>}
+                    {!m.email ? <span className="small muted">Needs email</span> : u?.active === false ? (
+                      <span className="pill">Paused</span>
+                    ) : (
+                      <div className="row" style={{ gap: 6 }}>
+                        {u?.invitedAt ? (
+                          <span className="pill approved" title={`Invited ${fmtDay(u.invitedAt.slice(0, 10), { month: "short", day: "numeric" })}`}>Invited</span>
+                        ) : u ? <span className="small muted">Not invited</span> : null}
+                        <form action={u ? inviteStaff : allowSignIn}>
+                          <input type="hidden" name="id" value={m.id} />
+                          <button className="btn ghost small" type="submit">{u ? (u.invitedAt ? "Resend" : "Invite") : "Allow sign-in"}</button>
+                        </form>
+                      </div>
+                    )}
                   </td>
                 )}
                 <td>
