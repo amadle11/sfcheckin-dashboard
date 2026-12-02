@@ -160,15 +160,42 @@ export async function notifyManagers(r: TimeOffRequest) {
   });
 }
 
-/** Tells the person their request was approved or not. Returns true if an email went out. */
+/** Everyone active who can manage time off (admins included). */
+export async function timeOffManagerEmails(settings?: AppSettings): Promise<string[]> {
+  const st = settings ?? (await getSettings());
+  const users = await (await store()).listUsers();
+  return users.filter((u) => u.active && canManageTimeOff(u, st)).map((u) => u.email);
+}
+
+/**
+ * Tells the person their request was approved or not, copying the managers like the old
+ * sheet's "Send Notifications" did. Returns true if an email went out.
+ */
 export async function notifyRequester(r: TimeOffRequest): Promise<boolean> {
   if (!r.staffEmail || (r.status !== "approved" && r.status !== "rejected")) return false;
-  if (!(await getSettings()).timeOff.emailStaffOnDecision) return false;
-  const verdict = r.status === "approved" ? "approved" : "not approved";
+  const settings = await getSettings();
+  const t = settings.timeOff;
+  if (!t.emailStaffOnDecision) return false;
+  const cc = new Set<string>(t.decisionCc ?? []);
+  if (t.ccManagersOnDecision !== false) for (const e of await timeOffManagerEmails(settings)) cc.add(e);
+  cc.delete(r.staffEmail);
+  const approved = r.status === "approved";
+  const first = r.staffName.split(" ")[0];
+  const signer = r.decidedBy?.split(" ")[0];
+  const when = fmtRange(r.start, r.end);
   const link = appLink("/time-off");
+  const lines = [
+    `Hi ${first},`,
+    `Your ${r.type} request for ${when} (${r.days} day${r.days === 1 ? "" : "s"}) has been ${approved ? "approved" : "rejected"}.`,
+    ...(r.decisionNote ? [r.decisionNote] : []),
+    ...(!approved ? [`If you have any questions, please reach out to ${signer ?? "your manager"}.`] : []),
+    ...(link ? [`See the calendar: ${link}`] : []),
+    `Thank you,${signer ? `\n${signer}` : ""}`,
+  ];
   return sendMail({
     to: [r.staffEmail],
-    subject: `Your time off on ${fmtRange(r.start, r.end)} was ${verdict}`,
-    text: `Hi ${r.staffName.split(" ")[0]},\n\nYour ${r.type} request for ${fmtRange(r.start, r.end)} (${r.days} day${r.days === 1 ? "" : "s"}) was ${verdict}${r.decidedBy ? ` by ${r.decidedBy}` : ""}.${r.decisionNote ? `\n\n${r.decisionNote}` : ""}\n\n${link ? `See the calendar: ${link}` : ""}`,
+    cc: [...cc],
+    subject: `Time off ${approved ? "approved" : "not approved"}: ${when}`,
+    text: lines.join("\n\n"),
   });
 }

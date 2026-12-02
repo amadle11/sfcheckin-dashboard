@@ -68,6 +68,16 @@ jobs:
         run: |
           if [ -z "$APP_URL" ] || [ -z "$APP_JOB_KEY" ]; then echo "APP_URL or APP_JOB_KEY secret not set; skipping."; exit 0; fi
           curl -fsS --max-time 180 -X POST -H "Authorization: Bearer $APP_JOB_KEY" "${APP_URL%/}/api/jobs/athletics"
+      # Time off: the app sends the weekly report when it's due (day/hour on App Settings).
+      - name: Time-off weekly report
+        if: ${{ !cancelled() && (!inputs.mode || inputs.mode == 'normal') }}
+        continue-on-error: true
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          APP_JOB_KEY: ${{ secrets.APP_JOB_KEY }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$APP_JOB_KEY" ]; then echo "APP_URL or APP_JOB_KEY secret not set; skipping."; exit 0; fi
+          curl -fsS --max-time 120 -X POST -H "Authorization: Bearer $APP_JOB_KEY" "${APP_URL%/}/api/jobs/time-off"
       # Group fitness: the attendance sheet (source of truth) + ABC class bookings.
       # Runs after every hourly import; a problem here never fails the check-in import.
       - name: Group fitness

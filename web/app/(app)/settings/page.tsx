@@ -3,8 +3,9 @@ import { canSee, isEnabled, requirePage } from "@/lib/access";
 import { SECTIONS, TOGGLEABLE } from "@/lib/pages";
 import { store } from "@/lib/store";
 import { getSettings, mailConfig } from "@/lib/settings";
-import { makeJobKey, runAthleticsAlerts, sendAthleticsSample, saveAthleticsSettings, saveMail, saveModules, saveTimeOffSettings, sendTest } from "./actions";
+import { makeJobKey, runAthleticsAlerts, sendAthleticsSample, saveAthleticsSettings, saveMail, saveModules, saveTimeOffSettings, sendSampleTimeOffReport, sendTest } from "./actions";
 import { isConfigured, membershipTypes } from "@/lib/athletics";
+import { DAY_NAMES, weeklyReportRecipients } from "@/lib/timeOffReport";
 import { saveUser } from "../admin/actions";
 
 export const metadata = { title: "Settings · Signature Fitness" };
@@ -21,6 +22,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const athUsers = users.filter((u) => u.active && canSee(u, "athletics", settings));
   const admins = users.filter((u) => u.role === "admin" && u.active).sort((a, b) => a.name.localeCompare(b.name));
   const t = settings.timeOff;
+  const reportTo = await weeklyReportRecipients(settings);
 
   return (
     <>
@@ -144,8 +146,39 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <div className="field checks" style={{ flexDirection: "column", gap: 8 }}>
               <label><input type="checkbox" name="emailManagersOnRequest" defaultChecked={t.emailManagersOnRequest} /> Email managers when someone asks for time off</label>
               <label><input type="checkbox" name="emailStaffOnDecision" defaultChecked={t.emailStaffOnDecision} /> Email staff when their request is approved or not</label>
+              <label><input type="checkbox" name="ccManagersOnDecision" defaultChecked={t.ccManagersOnDecision !== false} /> Copy the time-off managers on those emails</label>
+            </div>
+            <div className="field">
+              <label htmlFor="decisionCc">Also copy <span className="muted">(optional)</span></label>
+              <input id="decisionCc" name="decisionCc" type="text" defaultValue={(t.decisionCc ?? []).join(", ")} placeholder="email, email" />
+            </div>
+            <h3 style={{ margin: "18px 0 8px" }}>Weekly report</h3>
+            <div className="field checks">
+              <label><input type="checkbox" name="weeklyReport" defaultChecked={t.weeklyReport !== false} /> Email a weekly report: open requests, totals per person, upcoming time off</label>
+            </div>
+            <div className="form-grid two">
+              <div className="field">
+                <label htmlFor="weeklyReportDay">Day</label>
+                <select id="weeklyReportDay" name="weeklyReportDay" defaultValue={String(t.weeklyReportDay ?? 1)}>
+                  {DAY_NAMES.map((d, i) => <option key={d} value={i}>{d}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="weeklyReportHour">Time</label>
+                <select id="weeklyReportHour" name="weeklyReportHour" defaultValue={String(t.weeklyReportHour ?? 7)}>
+                  {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "12 PM" : `${h - 12} PM`}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="weeklyReportTo">Send to</label>
+              <input id="weeklyReportTo" name="weeklyReportTo" type="text" defaultValue={(t.weeklyReportTo ?? []).join(", ")} placeholder="Leave empty for everyone who manages time off" />
+              <div className="small muted">Now going to: {reportTo.join(", ") || "nobody yet"}</div>
             </div>
             <button className="btn primary" type="submit">Save</button>
+          </form>
+          <form action={sendSampleTimeOffReport} style={{ marginTop: 10 }}>
+            <button className="btn" type="submit">Send me this week&apos;s report</button>
           </form>
           <p className="small muted" style={{ marginBottom: 0 }}>
             Holidays and roster: <Link href="/time-off/manage?tab=holidays">Time Off</Link>.

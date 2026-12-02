@@ -127,6 +127,18 @@ export interface AppSettings {
     backdateDays: number; // how far back staff can log a day they already took
     emailManagersOnRequest: boolean;
     emailStaffOnDecision: boolean;
+    /** Copy everyone who manages time off on approve/reject emails (the old sheet copied the managers). */
+    ccManagersOnDecision?: boolean;
+    /** Extra addresses copied on approve/reject emails. */
+    decisionCc?: string[];
+    /** The Monday report (was the sheet's "Weekly Time-Off Report" script). */
+    weeklyReport?: boolean;
+    weeklyReportDay?: number; // 0 = Sunday … 6 = Saturday, gym time
+    weeklyReportHour?: number; // 0–23, gym time
+    /** Who gets it. Empty means everyone who manages time off. */
+    weeklyReportTo?: string[];
+    /** The gym-time date it last went out, so it goes once a week. */
+    weeklyReportSentOn?: string;
   };
   athletics: AthleticsSettings;
   /** Pages switched on or off under Settings › Modules (PageKey → on). Missing means the page's default. */
@@ -139,7 +151,7 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   mail: { fromName: "Signature Fitness" },
-  timeOff: { types: DEFAULT_TIME_OFF_TYPES, maxDays: 31, backdateDays: 30, emailManagersOnRequest: true, emailStaffOnDecision: true },
+  timeOff: { types: DEFAULT_TIME_OFF_TYPES, maxDays: 31, backdateDays: 30, emailManagersOnRequest: true, emailStaffOnDecision: true, ccManagersOnDecision: true, decisionCc: [], weeklyReport: true, weeklyReportDay: 1, weeklyReportHour: 7, weeklyReportTo: [] },
   athletics: { membershipTypes: [], nameContains: ["Athletic"], alertsOn: false, alertEmails: [] },
 };
 
