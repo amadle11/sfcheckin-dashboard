@@ -231,7 +231,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <input type="checkbox" name="alertsOn" defaultChecked={ath.alertsOn} /> Send new-member emails
                 </label>
                 <p className="small muted">
-                  Checked every hour, right after the ABC import.
+                  Checked every hour, straight from ABC.
                   {ath.alertsOn && ath.alertsFrom && <> Covers members who joined on or after {new Date(ath.alertsFrom + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.</>}
                   {!mail && <> Needs <a href="#email">Email</a> set up first.</>}
                 </p>
@@ -254,7 +254,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="card" id="jobs" style={{ gridColumn: "1 / -1" }}>
           <h2>Scheduled jobs</h2>
           <p className="small muted" style={{ marginTop: -4 }}>
-            GitHub Actions secret <code>APP_JOB_KEY</code> (with <code>APP_URL</code>).
+            Used by the hourly Google Cloud job and the GitHub import (secret <code>APP_JOB_KEY</code>). If you make a new key,
+            update the GitHub secret and re-run <code>bash web/cloud-setup.sh</code>.
           </p>
           {settings.jobKey ? <div className="keybox">{settings.jobKey}</div> : <p className="small">No key yet.</p>}
           <form action={makeJobKey} style={{ marginTop: 10 }}>
