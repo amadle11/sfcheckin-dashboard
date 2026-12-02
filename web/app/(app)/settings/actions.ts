@@ -9,6 +9,7 @@ import { sendMail } from "@/lib/notify";
 import type { AppSettings } from "@/lib/types";
 import { TOGGLEABLE } from "@/lib/pages";
 import { randomBytes } from "crypto";
+import { sendWeeklyReport } from "@/lib/timeOffReport";
 import { sendNewMemberAlerts, sendSampleAlert, todayET } from "@/lib/athleticsAlerts";
 
 const clean = (v: FormDataEntryValue | null, max = 200) => String(v ?? "").trim().slice(0, max);
@@ -62,14 +63,25 @@ export async function saveTimeOffSettings(form: FormData) {
     const n = Math.round(Number(form.get(k)));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt;
   };
+  const decisionCc = emailList(form.get("decisionCc"));
+  const reportTo = emailList(form.get("weeklyReportTo"));
+  const bad = [...decisionCc, ...reportTo].find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+  if (bad) back("error=" + encodeURIComponent(`"${bad}" doesn't look like an email.`) + "#time-off");
   await save(user, (s) => ({
     ...s,
     timeOff: {
+      ...s.timeOff,
       types,
       maxDays: int("maxDays", 1, 365, s.timeOff.maxDays),
       backdateDays: int("backdateDays", 0, 365, s.timeOff.backdateDays),
       emailManagersOnRequest: form.get("emailManagersOnRequest") === "on",
       emailStaffOnDecision: form.get("emailStaffOnDecision") === "on",
+      ccManagersOnDecision: form.get("ccManagersOnDecision") === "on",
+      decisionCc: decisionCc.slice(0, 20),
+      weeklyReport: form.get("weeklyReport") === "on",
+      weeklyReportDay: int("weeklyReportDay", 0, 6, s.timeOff.weeklyReportDay ?? 1),
+      weeklyReportHour: int("weeklyReportHour", 0, 23, s.timeOff.weeklyReportHour ?? 7),
+      weeklyReportTo: reportTo.slice(0, 20),
     },
   }));
   back("saved=time-off#time-off");
@@ -77,6 +89,13 @@ export async function saveTimeOffSettings(form: FormData) {
 
 const emailList = (v: FormDataEntryValue | null) =>
   [...new Set(clean(v, 2000).toLowerCase().split(/[\s,;]+/).filter(Boolean))];
+
+/** Sends the weekly time-off report to the person pressing the button, right now. */
+export async function sendSampleTimeOffReport() {
+  const user = await requirePage("settings");
+  const sent = await sendWeeklyReport([user.email]);
+  back((sent ? `tested=${encodeURIComponent(user.email)}` : "error=" + encodeURIComponent("The report didn't send. Check the sending email above.")) + "#time-off");
+}
 
 export async function saveAthleticsSettings(form: FormData) {
   const user = await requirePage("settings");
