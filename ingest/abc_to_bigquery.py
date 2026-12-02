@@ -8,6 +8,7 @@ Usage (normally run by GitHub Actions, see .github/workflows/ingest.yml):
     python ingest/abc_to_bigquery.py --probe             # print API field names only, load nothing
     python ingest/abc_to_bigquery.py --setup             # create the tables + view (safe to re-run)
     python ingest/abc_to_bigquery.py --members           # refresh member names (daily)
+    python ingest/abc_to_bigquery.py --recent-members    # + update members added/changed in the last 36h (hourly)
     python ingest/abc_to_bigquery.py --discover          # try every known ABC endpoint, print field names only
 
 Environment variables:
@@ -157,9 +158,15 @@ def fmt(dt):
     return dt.strftime("%Y-%m-%d %H:%M:%S.%f")
 
 
-def fetch_pages(path, list_key, params):
+class TooManyPages(Exception):
+    pass
+
+
+def fetch_pages(path, list_key, params, max_pages=None):
     records, page = [], 1
     while True:
+        if max_pages and page > max_pages:
+            raise TooManyPages(f"{path}: more than {max_pages} pages")
         data = abc_get(path, {**params, "page": page, "size": PAGE_SIZE})
         batch = data.get(list_key) or []
         records.extend(batch)
@@ -238,11 +245,11 @@ def _age(birth, today):
     return age if 0 < age < 110 else None
 
 
-def fetch_members():
+def fetch_members(params=None, max_pages=None):
     loaded_at = datetime.now(timezone.utc).isoformat()
     today = datetime.now(CLUB_TZ).date()
     rows = []
-    for m in fetch_pages("/members", "members", {}):
+    for m in fetch_pages("/members", "members", params or {}, max_pages):
         personal = m.get("personal") or {}
         agreement = m.get("agreement") or {}
         zip_code = (personal.get("postalCode") or "").strip()[:5]
@@ -363,6 +370,38 @@ def load_members(client, rows):
     client.load_table_from_json(snapshot_rows(rows, day), partition, job_config=snap_config).result()
 
 
+# How far back the hourly pass looks. GitHub often skips scheduled runs for hours,
+# so this overlaps generously; re-loading a member is harmless.
+RECENT_HOURS = 36
+
+
+def refresh_recent_members(client):
+    """Pull only members ABC added or changed recently and update them in the members table,
+    so new signups show up within the hour instead of at the next full refresh."""
+    end = datetime.now(CLUB_TZ).replace(tzinfo=None)
+    start = end - timedelta(hours=RECENT_HOURS)
+    try:
+        # If ABC ignored the filter we'd be paging through every member; stop early instead.
+        rows = fetch_members({"lastModifiedTimestampRange": f"{fmt(start)},{fmt(end)}"}, max_pages=4)
+    except TooManyPages:
+        print("Recent members: ABC returned too many records (filter not applied?); skipped. The daily refresh still runs.")
+        return
+    rows = [r for r in rows if r["member_id"]]
+    if not rows:
+        print("Recent members: none changed.")
+        return
+    temp = f"{PROJECT}.{DATASET}._members_recent"
+    job_config = bigquery.LoadJobConfig(schema=MEMBERS_SCHEMA, write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE)
+    client.load_table_from_json(rows, temp, job_config=job_config).result()
+    cols = ", ".join(f.name for f in MEMBERS_SCHEMA)
+    client.query(f"""
+        DELETE FROM `{MEMBERS_TABLE}` WHERE member_id IN (SELECT member_id FROM `{temp}`);
+        INSERT INTO `{MEMBERS_TABLE}` ({cols}) SELECT {cols} FROM `{temp}`;
+        DROP TABLE `{temp}`;
+    """).result()
+    print(f"Recent members: updated {len(rows)} added or changed in the last {RECENT_HOURS} hours.")
+
+
 # --------------------------------------------------
 # Main
 # --------------------------------------------------
@@ -472,6 +511,7 @@ def main():
     p.add_argument("--probe", action="store_true")
     p.add_argument("--setup", action="store_true")
     p.add_argument("--members", action="store_true", help="refresh the members table (names)")
+    p.add_argument("--recent-members", action="store_true", help="update members added or changed in the last day")
     p.add_argument("--discover", action="store_true", help="try every known ABC endpoint, print field names only")
     args = p.parse_args()
 
@@ -499,6 +539,12 @@ def main():
         load_members(client, rows)
         active = sum(1 for r in rows if r["is_active"])
         print(f"Members table refreshed: {len(rows)} members ({active} active). Snapshot saved.")
+
+    if args.recent_members:
+        try:
+            refresh_recent_members(client)
+        except Exception as err:  # never let this break the check-in import
+            print(f"Recent members failed ({type(err).__name__}: {str(err)[:200]}); the daily refresh still runs.")
 
     if (args.setup or args.members) and not (args.start or args.end):
         return
