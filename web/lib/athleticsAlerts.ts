@@ -2,6 +2,7 @@ import "server-only";
 import { getSettings } from "./settings";
 import { store } from "./store";
 import { sendMail } from "./notify";
+import { canSee } from "./access";
 import { athleticsJoinedSince, isConfigured, type NewMember } from "./athletics";
 
 // Emails the people on Settings › Athletics when someone new joins an Athletics membership.
@@ -27,15 +28,21 @@ export async function sendNewMemberAlerts(baseUrl?: string): Promise<AlertRun> {
   if (!isConfigured(a)) return { sent: 0, names: [], skipped: "No memberships are marked as Athletics yet." };
 
   const s = await store();
-  const [joined, done] = await Promise.all([athleticsJoinedSince(a, a.alertsFrom || todayET()), s.listMemberAlerts()]);
+  const settings = await getSettings();
+  const [joined, done, users] = await Promise.all([athleticsJoinedSince(a, a.alertsFrom || todayET()), s.listMemberAlerts(), s.listUsers()]);
   const already = new Set(done.map((d) => d.memberId));
   const fresh = joined.filter((m) => !already.has(m.memberId));
   if (!fresh.length) return { sent: 0, names: [] };
 
-  const root = (process.env.APP_URL || baseUrl || "").replace(/\/$/, "");
+  const cc = (a.alertCc ?? []).filter((e) => !a.alertEmails.includes(e));
+  // Links to the app only help if everyone on the email can open the Athletics page.
+  const allCanOpen = [...a.alertEmails, ...cc].every((e) => {
+    const u = users.find((x) => x.email === e.toLowerCase());
+    return !!u && u.active && canSee(u, "athletics", settings);
+  });
+  const root = allCanOpen ? (process.env.APP_URL || baseUrl || "").replace(/\/$/, "") : "";
   const link = (m: NewMember) => (root ? `${root}/athletics/${encodeURIComponent(m.memberId)}` : "");
   const msg = fresh.length === 1 ? single(fresh[0], link(fresh[0])) : digest(fresh, link, root);
-  const cc = (a.alertCc ?? []).filter((e) => !a.alertEmails.includes(e));
   const ok = await sendMail({ ...msg, to: a.alertEmails, cc });
   if (!ok) return { sent: 0, names: [], skipped: "The email didn't send. Check Email on Settings." };
 

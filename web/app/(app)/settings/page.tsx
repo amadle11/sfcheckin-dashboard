@@ -183,7 +183,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <label htmlFor="alertEmails">Email these people when a new Athletics member joins</label>
                 <textarea id="alertEmails" name="alertEmails" defaultValue={ath.alertEmails.join("\n")} placeholder="One email per line" style={{ minHeight: 90 }} />
                 <div className="small muted">
-                  Recipients need Athletics access to open the link{athUsers.length > 0 && <> (has it: {athUsers.map((u) => u.name).join(", ")})</>}.
+                  The email links to the app only when everyone on it has Athletics access{athUsers.length > 0 && <> (has it: {athUsers.map((u) => u.name).join(", ")})</>}.
                 </div>
               </div>
               <div className="field">
