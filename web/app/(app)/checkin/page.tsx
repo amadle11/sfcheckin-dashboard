@@ -134,9 +134,9 @@ async function Overview({ range }: { range: RangeKey }) {
             </tbody>
           </table>
         </div>
-        <div className="card table-wrap">
+        <div className="card card-col">
           <div className="card-head"><h3>Most frequent</h3><span className="small muted">Top 25</span></div>
-          <div className="scroll-y">
+          <div className="scroll-fill">
             <table className="dense">
               <thead><tr><th>#</th><th>Member</th><th className="num">Visits</th><th className="num">Last in</th></tr></thead>
               <tbody>

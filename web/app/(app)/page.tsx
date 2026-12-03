@@ -48,7 +48,7 @@ function Row({ title, href, children }: { title: string; href: string; children:
     <section className="ov-row">
       <div className="ov-head">
         <h2>{title}</h2>
-        <Link href={href} className="ov-link">Open →</Link>
+        <Link href={href} className="ov-link">Open <span aria-hidden>→</span></Link>
       </div>
       {children}
     </section>
@@ -81,9 +81,9 @@ async function CheckInRow() {
           {members && <Kpi label="Active members" value={n(members.active)} note={`${members.joinsMonth - members.endedMonth >= 0 ? "+" : ""}${n(members.joinsMonth - members.endedMonth)} net this month`} />}
           {members && <Kpi label="Ghost members" value={n(members.ghosts)} note="30+ days, no visit" href="/checkin?tab=members" />}
         </div>
-        <div className="card">
-          <div className="card-head"><h3>Last 30 days</h3></div>
-          <Trend rows={trend} x="day" y="checkins" height={232} />
+        <div className="card card-col">
+          <div className="card-head"><h3>Last 30 days</h3><span className="legend-inline"><i className="sw red" />Check-ins per day</span></div>
+          <div className="chart-fill"><Trend rows={trend} x="day" y="checkins" height="100%" /></div>
         </div>
       </div>
     </Row>
