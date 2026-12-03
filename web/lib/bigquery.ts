@@ -21,7 +21,7 @@ const g = globalThis as unknown as {
   __bqInflight?: Map<string, Promise<Row[]>>;
 };
 
-function client() {
+export function bigQueryClient() {
   g.__bq ??= import("@google-cloud/bigquery").then(({ BigQuery }) => {
     const json = process.env.GCP_SERVICE_ACCOUNT_JSON;
     return new BigQuery({ projectId: PROJECT, ...(json ? { credentials: JSON.parse(json) } : {}) });
@@ -30,7 +30,7 @@ function client() {
 }
 
 async function run(sql: string, params: Params): Promise<Row[]> {
-  const [rows] = await (await client()).query({ query: sql, params });
+  const [rows] = await (await bigQueryClient()).query({ query: sql, params });
   // BigQuery returns DATE/DATETIME/TIMESTAMP as objects with a .value string.
   return (rows as Row[]).map((r) =>
     Object.fromEntries(
@@ -67,6 +67,11 @@ export async function query<T extends Row>(sql: string, params: Params = {}, opt
     return hit.rows as T[];
   }
   return (await load(key, sql, params)) as T[];
+}
+
+/** Drops remembered results so pages show newly loaded data right away. */
+export function clearQueryCache() {
+  g.__bqCache?.clear();
 }
 
 export const num = (v: unknown) => Number(v ?? 0);
