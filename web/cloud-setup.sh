@@ -39,9 +39,10 @@ for ROLE in roles/bigquery.jobUser roles/bigquery.dataViewer roles/datastore.use
   gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role="$ROLE" \
     --condition=None >/dev/null
 done
-# Write access to the check-in dataset only, so the app can load today's check-ins itself.
-bq add-iam-policy-binding --member="serviceAccount:$SA" --role=roles/bigquery.dataEditor \
-  "$PROJECT:checkInData" >/dev/null || echo "Could not grant check-in write access; the check-in import will fail until it is."
+# Write access so the app can load today's check-ins itself (bq's dataset-level grant
+# fails in Cloud Shell, so this is project-wide; the project holds only Sig Fit data).
+gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" \
+  --role=roles/bigquery.dataEditor --condition=None >/dev/null
 echo "Can read BigQuery, load check-ins and use Firestore."
 # Newer projects build with the default compute account, which needs this role to deploy from source.
 PN=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
