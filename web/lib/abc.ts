@@ -34,6 +34,48 @@ export function isAthleticsType(type: string, a: AthleticsSettings) {
   return a.nameContains.map((w) => w.trim().toLowerCase()).filter(Boolean).some((w) => low.includes(w));
 }
 
+function abcHeaders() {
+  return {
+    Accept: "application/json;charset=UTF-8",
+    app_id: process.env.ABC_APP_ID!,
+    app_key: process.env.ABC_APP_KEY!,
+    clubNumber: CLUB,
+  };
+}
+
+/** One page of an ABC list endpoint. Error text is status + short body only (no member data). */
+async function abcPage<T>(path: string, listKey: string, params: Record<string, string>): Promise<{ items: T[]; more: boolean }> {
+  const qs = new URLSearchParams(params);
+  const res = await fetch(`https://api.abcfinancial.com/rest/${CLUB}${path}?${qs}`, { headers: abcHeaders(), cache: "no-store" });
+  if (!res.ok) throw new Error(`ABC ${path} returned ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const data = (await res.json()) as Record<string, unknown> & { status?: { nextPage?: unknown } };
+  return { items: (Array.isArray(data[listKey]) ? data[listKey] : []) as T[], more: !!data.status?.nextPage };
+}
+
+export interface AbcCheckin {
+  checkInId?: string;
+  checkInTimestamp?: string;
+  checkInStatus?: string;
+  stationName?: string;
+  member?: { memberId?: string; homeClub?: string };
+}
+
+/** Every check-in on one club-local day (YYYY-MM-DD), straight from ABC. */
+export async function checkinsForDay(day: string, maxPages = 20): Promise<AbcCheckin[]> {
+  const out: AbcCheckin[] = [];
+  for (let page = 1; ; page++) {
+    if (page > maxPages) throw new Error(`ABC returned more than ${maxPages} pages of check-ins for ${day}`);
+    const { items, more } = await abcPage<AbcCheckin>("/clubs/checkins/details", "checkins", {
+      checkInTimestampRange: `${day} 00:00:00.000000,${day} 23:59:59.999999`,
+      page: String(page),
+      size: String(PAGE_SIZE),
+    });
+    out.push(...items);
+    if (!items.length || !more) break;
+  }
+  return out;
+}
+
 interface AbcMember {
   memberId?: string;
   personal?: { firstName?: string; lastName?: string };
@@ -45,26 +87,16 @@ export async function recentAthleticsSignups(a: AthleticsSettings, from: string,
   if (!abcConfigured()) return [];
   const end = new Date();
   const start = new Date(end.getTime() - hours * 3600e3);
-  const headers = {
-    Accept: "application/json;charset=UTF-8",
-    app_id: process.env.ABC_APP_ID!,
-    app_key: process.env.ABC_APP_KEY!,
-    clubNumber: CLUB,
-  };
   const members: AbcMember[] = [];
   for (let page = 1; ; page++) {
     if (page > MAX_PAGES) throw new Error(`ABC returned more than ${MAX_PAGES} pages of recent members; filter not applied?`);
-    const qs = new URLSearchParams({
+    const { items: batch, more } = await abcPage<AbcMember>("/members", "members", {
       lastModifiedTimestampRange: `${fmtET(start)},${fmtET(end)}`,
       page: String(page),
       size: String(PAGE_SIZE),
     });
-    const res = await fetch(`https://api.abcfinancial.com/rest/${CLUB}/members?${qs}`, { headers, cache: "no-store" });
-    if (!res.ok) throw new Error(`ABC /members returned ${res.status}: ${(await res.text()).slice(0, 200)}`);
-    const data = (await res.json()) as { members?: AbcMember[]; status?: { nextPage?: unknown } };
-    const batch = data.members ?? [];
     members.push(...batch);
-    if (!batch.length || !data.status?.nextPage) break;
+    if (!batch.length || !more) break;
   }
   const out = new Map<string, NewMember>();
   for (const m of members) {

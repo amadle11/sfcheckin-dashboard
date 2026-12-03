@@ -39,7 +39,10 @@ for ROLE in roles/bigquery.jobUser roles/bigquery.dataViewer roles/datastore.use
   gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role="$ROLE" \
     --condition=None >/dev/null
 done
-echo "Can read BigQuery and use Firestore."
+# Write access to the check-in dataset only, so the app can load today's check-ins itself.
+bq add-iam-policy-binding --member="serviceAccount:$SA" --role=roles/bigquery.dataEditor \
+  "$PROJECT:checkInData" >/dev/null || echo "Could not grant check-in write access; the check-in import will fail until it is."
+echo "Can read BigQuery, load check-ins and use Firestore."
 # Newer projects build with the default compute account, which needs this role to deploy from source.
 PN=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
 gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$PN-compute@developer.gserviceaccount.com" \
@@ -94,21 +97,26 @@ gcloud run deploy "$SERVICE" --source web --region "$REGION" --quiet \
 URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
 gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_URL=$URL,AUTH_URL=$URL" --quiet >/dev/null
 
-# Hourly Athletics new-member check (Cloud Scheduler calls the app with the key from Settings > Scheduled jobs).
+# Scheduled jobs: Cloud Scheduler calls the app with the key from Settings > Scheduled jobs.
 JOB_KEY=$(curl -fsS -H "Authorization: Bearer $(gcloud auth print-access-token)" \
   "https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents/settings/app?mask.fieldPaths=jobKey" 2>/dev/null \
   | python3 -c 'import json,sys; print(json.load(sys.stdin).get("fields",{}).get("jobKey",{}).get("stringValue",""))' 2>/dev/null || true)
-if [ -n "$JOB_KEY" ]; then
-  JOB_ARGS=(--location "$REGION" --schedule "5 * * * *" --time-zone "America/New_York"
-    --uri "$URL/api/jobs/athletics" --http-method POST --attempt-deadline 180s)
-  if gcloud scheduler jobs describe athletics-new-members --location "$REGION" >/dev/null 2>&1; then
-    gcloud scheduler jobs update http athletics-new-members "${JOB_ARGS[@]}" --update-headers "Authorization=Bearer $JOB_KEY" --quiet >/dev/null
+schedule() { # name cron path
+  local ARGS=(--location "$REGION" --schedule "$2" --time-zone "America/New_York"
+    --uri "$URL$3" --http-method POST --attempt-deadline 180s)
+  if gcloud scheduler jobs describe "$1" --location "$REGION" >/dev/null 2>&1; then
+    gcloud scheduler jobs update http "$1" "${ARGS[@]}" --update-headers "Authorization=Bearer $JOB_KEY" --quiet >/dev/null
   else
-    gcloud scheduler jobs create http athletics-new-members "${JOB_ARGS[@]}" --headers "Authorization=Bearer $JOB_KEY" --quiet >/dev/null
+    gcloud scheduler jobs create http "$1" "${ARGS[@]}" --headers "Authorization=Bearer $JOB_KEY" --quiet >/dev/null
   fi
+}
+if [ -n "$JOB_KEY" ]; then
+  schedule athletics-new-members "5 * * * *" /api/jobs/athletics
   echo "Hourly Athletics check scheduled (5 past every hour)."
+  schedule checkins-import "*/15 * * * *" /api/jobs/checkins
+  echo "Check-in import scheduled (every 15 minutes)."
 else
-  echo "No key under Settings > Scheduled jobs yet, so the hourly Athletics check isn't scheduled. Make one and re-run."
+  echo "No key under Settings > Scheduled jobs yet, so the Athletics check and check-in import aren't scheduled. Make one and re-run."
 fi
 
 if [ -n "$EXISTING_ID" ] && [ "$EXISTING_ID" != "not-set-yet" ]; then
