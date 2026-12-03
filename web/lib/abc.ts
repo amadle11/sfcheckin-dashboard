@@ -78,8 +78,45 @@ export async function checkinsForDay(day: string, maxPages = 20): Promise<AbcChe
 
 interface AbcMember {
   memberId?: string;
-  personal?: { firstName?: string; lastName?: string };
+  personal?: Record<string, unknown> & { firstName?: string; lastName?: string };
   agreement?: { membershipType?: string; signDate?: string };
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const PHONE_FIELDS = ["mobilePhone", "cellPhone", "primaryPhone", "homePhone", "workPhone", "phone"];
+
+function prettyPhone(raw: string) {
+  const d = raw.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : raw;
+}
+
+/** Email and best phone number from an ABC member's personal record. */
+export function contactOf(m: AbcMember): { email?: string; phone?: string } {
+  const p = m.personal ?? {};
+  const email = str(p.email) || str(p.emailAddress) || undefined;
+  const raw = PHONE_FIELDS.map((k) => str(p[k])).find(Boolean);
+  return { email, phone: raw ? prettyPhone(raw) : undefined };
+}
+
+/**
+ * Email and phone for each member id, looked up in ABC when the email goes out.
+ * Contact details are never logged or saved. Missing creds or a failed lookup just leaves them blank.
+ */
+export async function contactsFor(ids: string[]): Promise<Map<string, { email?: string; phone?: string }>> {
+  const out = new Map<string, { email?: string; phone?: string }>();
+  if (!abcConfigured()) return out;
+  await Promise.all(
+    ids.slice(0, 25).map(async (id) => {
+      try {
+        const { items } = await abcPage<AbcMember>(`/members/${encodeURIComponent(id)}`, "members", {});
+        const m = items.find((x) => x.memberId === id) ?? items[0];
+        if (m) out.set(id, contactOf(m));
+      } catch (err) {
+        console.error("[abc] contact lookup failed", (err as Error).message.slice(0, 120));
+      }
+    }),
+  );
+  return out;
 }
 
 /** Members ABC added or changed in the last `hours`, narrowed to Athletics ones who signed on or after `from`. */
@@ -104,7 +141,7 @@ export async function recentAthleticsSignups(a: AthleticsSettings, from: string,
     const signDate = dateOnly(m.agreement?.signDate);
     if (!m.memberId || !signDate || signDate < from || !isAthleticsType(type, a)) continue;
     const name = `${m.personal?.firstName ?? ""} ${m.personal?.lastName ?? ""}`.trim() || "Unknown";
-    out.set(m.memberId, { memberId: m.memberId, name, type, signDate });
+    out.set(m.memberId, { memberId: m.memberId, name, type, signDate, ...contactOf(m) });
   }
   console.log(`[abc] recent members: ${members.length} changed, ${out.size} new Athletics`);
   return [...out.values()];

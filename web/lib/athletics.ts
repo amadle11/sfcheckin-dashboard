@@ -216,6 +216,8 @@ export interface NewMember {
   name: string;
   type: string;
   signDate: string | null;
+  email?: string; // from ABC at send time; never stored
+  phone?: string;
 }
 
 /** Athletics members who signed on or after `from` (YYYY-MM-DD). Always skips the cache. */
