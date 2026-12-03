@@ -3,7 +3,7 @@ import { getSettings } from "./settings";
 import { store } from "./store";
 import { sendMail } from "./notify";
 import { canSee } from "./access";
-import { recentAthleticsSignups } from "./abc";
+import { contactsFor, recentAthleticsSignups } from "./abc";
 import { athleticsJoinedSince, isConfigured, type NewMember } from "./athletics";
 
 // Emails the people on Settings › Athletics when someone new joins an Athletics membership.
@@ -53,8 +53,10 @@ export async function sendNewMemberAlerts(baseUrl?: string): Promise<AlertRun> {
 }
 
 /** The email as the people on the list get it. Links to the app only if every one of them can open the Athletics page. */
-async function buildMessage(fresh: NewMember[], recipients: string[], baseUrl?: string) {
-  const [settings, users] = await Promise.all([getSettings(), store().then((s) => s.listUsers())]);
+async function buildMessage(members: NewMember[], recipients: string[], baseUrl?: string) {
+  const missing = members.filter((m) => !m.email && !m.phone).map((m) => m.memberId);
+  const [settings, users, contacts] = await Promise.all([getSettings(), store().then((s) => s.listUsers()), contactsFor(missing)]);
+  const fresh = members.map((m) => ({ ...m, ...(contacts.get(m.memberId) ?? {}) }));
   const allCanOpen = recipients.every((e) => {
     const u = users.find((x) => x.email === e.toLowerCase());
     return !!u && u.active && canSee(u, "athletics", settings);
@@ -92,6 +94,16 @@ function wrap(title: string, body: string) {
 </div>`;
 }
 
+const telHref = (p: string) => `tel:${p.replace(/[^\d+]/g, "")}`;
+const contactText = (m: NewMember) => [m.phone && `Phone: ${m.phone}`, m.email && `Email: ${m.email}`].filter(Boolean).join("\n") || "No phone or email on file in ABC.";
+const contactHtml = (m: NewMember, size = 15) => {
+  const bits = [
+    m.phone ? `<a href="${esc(telHref(m.phone))}" style="color:#111;text-decoration:none">${esc(m.phone)}</a>` : "",
+    m.email ? `<a href="mailto:${esc(m.email)}" style="color:#111">${esc(m.email)}</a>` : "",
+  ].filter(Boolean);
+  return `<div style="font-size:${size}px;line-height:1.6">${bits.length ? bits.join("<br>") : '<span style="color:#8E8F90">No phone or email on file in ABC.</span>'}</div>`;
+};
+
 const button = (href: string, label: string) =>
   href ? `<a href="${esc(href)}" style="display:inline-block;background:#ED1B2F;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:6px;letter-spacing:.04em">${esc(label)}</a>` : "";
 
@@ -99,18 +111,18 @@ function single(m: NewMember, href: string) {
   const when = fmtDay(m.signDate);
   return {
     subject: `New Athletics member: ${m.name}`,
-    text: `${m.name} joined Athletics${when ? ` on ${when}` : ""} (${m.type}).\n\n${href ? `Open their page: ${href}\n\n` : ""}${footer}`,
-    html: wrap(m.name, `<p style="color:#555;line-height:1.5;margin:0 0 22px">Joined Athletics${when ? ` on ${esc(when)}` : ""} · ${esc(m.type)}</p>${button(href, "OPEN MEMBER PAGE")}`),
+    text: `${m.name} joined Athletics${when ? ` on ${when}` : ""} (${m.type}).\n\n${contactText(m)}\n\n${href ? `Open their page: ${href}\n\n` : ""}${footer}`,
+    html: wrap(m.name, `<p style="color:#555;line-height:1.5;margin:0 0 14px">Joined Athletics${when ? ` on ${esc(when)}` : ""} · ${esc(m.type)}</p><div style="margin:0 0 22px">${contactHtml(m, 16)}</div>${button(href, "OPEN MEMBER PAGE")}`),
   };
 }
 
 function digest(list: NewMember[], link: (m: NewMember) => string, root: string) {
-  const lines = list.map((m) => `- ${m.name}, ${fmtDay(m.signDate)} (${m.type})${link(m) ? `\n  ${link(m)}` : ""}`).join("\n");
+  const lines = list.map((m) => `- ${m.name}, ${fmtDay(m.signDate)} (${m.type})\n  ${contactText(m).replace(/\n/g, "\n  ")}${link(m) ? `\n  ${link(m)}` : ""}`).join("\n");
   const rows = list
     .map((m) => {
       const href = link(m);
       const name = href ? `<a href="${esc(href)}" style="color:#111;font-weight:700">${esc(m.name)}</a>` : `<b>${esc(m.name)}</b>`;
-      return `<tr><td style="padding:8px 0;border-bottom:1px solid #eee">${name}<div style="color:#8E8F90;font-size:12px">${esc(m.type)}</div></td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;color:#555;white-space:nowrap">${esc(fmtDay(m.signDate))}</td></tr>`;
+      return `<tr><td style="padding:8px 0;border-bottom:1px solid #eee">${name}<div style="color:#8E8F90;font-size:12px">${esc(m.type)}</div>${contactHtml(m, 13)}</td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;color:#555;white-space:nowrap">${esc(fmtDay(m.signDate))}</td></tr>`;
     })
     .join("");
   return {
