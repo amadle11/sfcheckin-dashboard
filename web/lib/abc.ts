@@ -108,27 +108,39 @@ const rank = (k: string) => (/mobile|cell/i.test(k) ? 0 : /primary/i.test(k) ? 1
 export const contactFieldNames = (m: AbcMember) => Object.keys(m.personal ?? {}).filter((k) => /mail|phone|mobile|cell|contact/i.test(k));
 
 /**
- * Email and phone for each member id, looked up in ABC when the email goes out.
- * Contact details are never logged or saved. Missing creds or a failed lookup just leaves them blank.
+ * Email and phone for each member, looked up in ABC when the email goes out. Our ABC keys
+ * can't read single members (GET /members/{id} is 401), so this reads the member list for
+ * everyone added or changed since a day before the earliest sign date and picks ours out.
+ * Contact details are never logged or saved. Missing keys or a failed lookup leaves them blank.
  */
-export async function contactsFor(ids: string[]): Promise<Map<string, { email?: string; phone?: string }>> {
+export async function contactsFor(
+  members: { memberId: string; signDate: string | null }[],
+): Promise<Map<string, { email?: string; phone?: string }>> {
   const out = new Map<string, { email?: string; phone?: string }>();
-  if (!abcConfigured()) return out;
-  await Promise.all(
-    ids.slice(0, 25).map(async (id) => {
-      try {
-        const { items } = await abcPage<AbcMember>(`/members/${encodeURIComponent(id)}`, "members", {});
-        const m = items.find((x) => x.memberId === id) ?? items[0];
-        if (m) {
-          const c = contactOf(m);
-          if (!c.email && !c.phone) console.log(`[abc] no contact found; personal fields: ${contactFieldNames(m).join(",") || "(none)"}`);
-          out.set(id, c);
-        }
-      } catch (err) {
-        console.error("[abc] contact lookup failed", (err as Error).message.slice(0, 120));
+  if (!abcConfigured() || !members.length) return out;
+  const wanted = new Set(members.map((m) => m.memberId));
+  const days = members.map((m) => m.signDate).filter((d): d is string => !!d).sort();
+  const start = new Date(`${days[0] ?? new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - 1);
+  try {
+    for (let page = 1; page <= 10 && out.size < wanted.size; page++) {
+      const { items, more } = await abcPage<AbcMember>("/members", "members", {
+        lastModifiedTimestampRange: `${fmtET(start)},${fmtET(new Date())}`,
+        page: String(page),
+        size: String(PAGE_SIZE),
+      });
+      for (const m of items) {
+        if (!m.memberId || !wanted.has(m.memberId)) continue;
+        const c = contactOf(m);
+        if (!c.email && !c.phone) console.log(`[abc] no contact found; personal fields: ${contactFieldNames(m).join(",") || "(none)"}`);
+        out.set(m.memberId, c);
       }
-    }),
-  );
+      if (!items.length || !more) break;
+    }
+  } catch (err) {
+    console.error("[abc] contact lookup failed", (err as Error).message.slice(0, 160));
+  }
+  console.log(`[abc] contact lookup: ${out.size} of ${wanted.size} found`);
   return out;
 }
 
