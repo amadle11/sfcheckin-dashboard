@@ -54,7 +54,7 @@ export async function sendNewMemberAlerts(baseUrl?: string): Promise<AlertRun> {
 
 /** The email as the people on the list get it. Links to the app only if every one of them can open the Athletics page. */
 async function buildMessage(members: NewMember[], recipients: string[], baseUrl?: string) {
-  const missing = members.filter((m) => !m.email && !m.phone).map((m) => m.memberId);
+  const missing = members.filter((m) => !m.email && !m.phone);
   const [settings, users, contacts] = await Promise.all([getSettings(), store().then((s) => s.listUsers()), contactsFor(missing)]);
   const fresh = members.map((m) => ({ ...m, ...(contacts.get(m.memberId) ?? {}) }));
   const allCanOpen = recipients.every((e) => {
