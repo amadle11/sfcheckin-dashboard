@@ -83,14 +83,12 @@ export async function sendSampleAlert(to: string): Promise<string> {
   return ok ? `Sample sent to ${to} (only you).` : "The email didn't send. Check Email on Settings.";
 }
 
-const footer = "You get this because you're on the new Athletics member list in the Signature Fitness app.";
 
 function wrap(title: string, body: string) {
   return `<div style="font-family:Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px 24px;background:#fff;color:#111">
   <div style="border-top:6px solid #ED1B2F;padding-top:18px;font-weight:700;letter-spacing:.12em;font-size:13px">SIGNATURE FITNESS · ATHLETICS</div>
   <h1 style="font-size:22px;margin:18px 0 8px">${esc(title)}</h1>
   ${body}
-  <p style="color:#8E8F90;font-size:12px;margin-top:26px">${footer}</p>
 </div>`;
 }
 
@@ -111,7 +109,7 @@ function single(m: NewMember, href: string) {
   const when = fmtDay(m.signDate);
   return {
     subject: `New Athletics member: ${m.name}`,
-    text: `${m.name} joined Athletics${when ? ` on ${when}` : ""} (${m.type}).\n\n${contactText(m)}\n\n${href ? `Open their page: ${href}\n\n` : ""}${footer}`,
+    text: `${m.name} joined Athletics${when ? ` on ${when}` : ""} (${m.type}).\n\n${contactText(m)}${href ? `\n\nOpen their page: ${href}` : ""}`,
     html: wrap(m.name, `<p style="color:#555;line-height:1.5;margin:0 0 14px">Joined Athletics${when ? ` on ${esc(when)}` : ""} · ${esc(m.type)}</p><div style="margin:0 0 22px">${contactHtml(m, 16)}</div>${button(href, "OPEN MEMBER PAGE")}`),
   };
 }
@@ -127,7 +125,7 @@ function digest(list: NewMember[], link: (m: NewMember) => string, root: string)
     .join("");
   return {
     subject: `${list.length} new Athletics members`,
-    text: `${list.length} people joined Athletics:\n\n${lines}\n\n${footer}`,
+    text: `${list.length} people joined Athletics:\n\n${lines}`,
     html: wrap(`${list.length} new Athletics members`, `<table style="width:100%;border-collapse:collapse;margin-bottom:22px">${rows}</table>${button(root ? `${root}/athletics` : "", "OPEN ATHLETICS")}`),
   };
 }

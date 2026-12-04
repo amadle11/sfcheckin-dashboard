@@ -82,21 +82,30 @@ interface AbcMember {
   agreement?: { membershipType?: string; signDate?: string };
 }
 
-const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-const PHONE_FIELDS = ["mobilePhone", "cellPhone", "primaryPhone", "homePhone", "workPhone", "phone"];
 
 function prettyPhone(raw: string) {
   const d = raw.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : raw;
 }
 
-/** Email and best phone number from an ABC member's personal record. */
+/**
+ * Email and best phone number from an ABC member record. ABC's field names vary by account,
+ * so this looks at every field whose name mentions email or phone (preferring mobile/cell).
+ */
 export function contactOf(m: AbcMember): { email?: string; phone?: string } {
-  const p = m.personal ?? {};
-  const email = str(p.email) || str(p.emailAddress) || undefined;
-  const raw = PHONE_FIELDS.map((k) => str(p[k])).find(Boolean);
-  return { email, phone: raw ? prettyPhone(raw) : undefined };
+  const p = { ...(m.personal ?? {}) } as Record<string, unknown>;
+  const entries = Object.entries(p).filter(([, v]) => typeof v === "string" && v.trim());
+  const email = entries.find(([k, v]) => /e-?mail/i.test(k) && /@/.test(String(v)))?.[1] as string | undefined;
+  const phones = entries
+    .filter(([k, v]) => /phone|mobile|cell/i.test(k) && !/ext|extension|type|opt|consent|carrier/i.test(k) && String(v).replace(/\D/g, "").length >= 7)
+    .sort(([a], [b]) => rank(a) - rank(b));
+  const raw = phones[0]?.[1] as string | undefined;
+  return { email: email?.trim() || undefined, phone: raw ? prettyPhone(raw.trim()) : undefined };
 }
+const rank = (k: string) => (/mobile|cell/i.test(k) ? 0 : /primary/i.test(k) ? 1 : /home/i.test(k) ? 2 : 3);
+
+/** Field names only (never values), to diagnose a member with no contact details found. */
+export const contactFieldNames = (m: AbcMember) => Object.keys(m.personal ?? {}).filter((k) => /mail|phone|mobile|cell|contact/i.test(k));
 
 /**
  * Email and phone for each member id, looked up in ABC when the email goes out.
@@ -110,7 +119,11 @@ export async function contactsFor(ids: string[]): Promise<Map<string, { email?: 
       try {
         const { items } = await abcPage<AbcMember>(`/members/${encodeURIComponent(id)}`, "members", {});
         const m = items.find((x) => x.memberId === id) ?? items[0];
-        if (m) out.set(id, contactOf(m));
+        if (m) {
+          const c = contactOf(m);
+          if (!c.email && !c.phone) console.log(`[abc] no contact found; personal fields: ${contactFieldNames(m).join(",") || "(none)"}`);
+          out.set(id, c);
+        }
       } catch (err) {
         console.error("[abc] contact lookup failed", (err as Error).message.slice(0, 120));
       }
