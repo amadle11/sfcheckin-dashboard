@@ -29,8 +29,8 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
     for (const r of requests) {
       if (!covers(r, day)) continue;
       if (isMine(user, r)) {
-        if (r.status === "approved") list.push({ kind: "mine", label: `You · ${r.type}` });
-        else if (r.status === "pending") list.push({ kind: "pending", label: "You · waiting", title: "Your request is waiting for approval" });
+        if (r.status === "approved") list.push({ kind: "mine", label: `You: ${r.type}` });
+        else if (r.status === "pending") list.push({ kind: "pending", label: "You: waiting", title: "Your request is waiting for approval" });
       } else if (r.status === "approved") {
         list.push({ kind: "out", label: "Not available" });
       }
@@ -55,7 +55,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
         {manager && (
           <ViewSwitch items={[
             { href: `/time-off/manage?month=${month}`, label: "Manage", active: false },
-            { href: `/time-off?month=${month}`, label: "Calendar", active: true },
+            { href: `/time-off?month=${month}`, label: "Staff view", active: true },
           ]} />
         )}
       </div>

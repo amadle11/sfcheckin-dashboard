@@ -575,6 +575,7 @@ details.past[open] > summary::after { transform: rotate(-135deg) translateY(-2px
 .chip { display: block; font-size: 11.5px; line-height: 1.3; padding: 3px 7px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; transition: transform .15s var(--ease), box-shadow .15s; }
 .cal-day .chip:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(0, 0, 0, .12); }
 .chip.out, .chip.pto { background: var(--sf-ink); color: #fff; }
+.chip.out, .chip.mine { white-space: normal; overflow-wrap: anywhere; }
 .chip.mine, .chip.vacation { background: var(--sf-red); color: #fff; }
 .chip.pending { background: var(--warn-soft); color: var(--warn); box-shadow: inset 0 0 0 1px #f1c98e; }
 .cal-day .chip.pending:hover { box-shadow: inset 0 0 0 1px #f1c98e, 0 3px 8px rgba(0, 0, 0, .08); }
@@ -727,3 +728,11 @@ table.people tr.inactive td { opacity: .5; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
   .skel { animation: none; }
 }
+
+/* Time Off › Manage: one quiet line of numbers instead of big cards */
+.stat-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.stat-strip span { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; font-size: 13px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stat-strip b { color: var(--text); font-size: 14px; }
+.stat-strip span.hot { border-color: var(--sf-red); color: var(--sf-red); background: var(--sf-red-soft); }
+.stat-strip span.hot b { color: var(--sf-red); }
+tr.row-focus td { background: var(--sf-red-soft); }

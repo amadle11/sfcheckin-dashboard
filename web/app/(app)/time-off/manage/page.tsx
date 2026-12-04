@@ -8,7 +8,7 @@ import {
 import { TIME_OFF_STATUS_LABEL, type TimeOffRequest } from "@/lib/types";
 import { getSettings } from "@/lib/settings";
 import {
-  addForStaff, allowSignIn, decideRequest, importFromSheets, inviteStaff, removeHoliday, saveHoliday, saveStaffMember,
+  decideRequest, importFromSheets, inviteStaff, removeHoliday, saveHoliday, saveStaffMember,
 } from "../actions";
 import { store } from "@/lib/store";
 
@@ -33,7 +33,7 @@ const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w === "person" ? 
 export default async function TimeOffManagerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; tab?: string; year?: string; imported?: string; invited?: string; error?: string }>;
+  searchParams: Promise<{ month?: string; tab?: string; year?: string; imported?: string; invited?: string; edit?: string; error?: string }>;
 }) {
   const user = await requirePage("time-off-manage");
   const isAdmin = user.role === "admin";
@@ -52,6 +52,7 @@ export default async function TimeOffManagerPage({
   const outWeek = approved.filter((r) => overlaps(r, now, weekEnd));
   const href = (q: Record<string, string>) => "?" + new URLSearchParams({ month, tab, ...q }).toString();
 
+  const staffByName = new Map(staff.map((m) => [m.name.toLowerCase(), m.id]));
   const conflicts = (r: TimeOffRequest) =>
     approved.filter((o) => o.id !== r.id && o.staffName !== r.staffName && overlaps(o, r.start, r.end));
 
@@ -65,54 +66,17 @@ export default async function TimeOffManagerPage({
         <div className="row head-actions">
         <ViewSwitch items={[
           { href: `/time-off/manage?month=${month}`, label: "Manage", active: true },
-          { href: `/time-off?month=${month}`, label: "Calendar", active: false },
+          { href: `/time-off?month=${month}`, label: "Staff view", active: false },
         ]} />
-        <details className="add">
-          <summary className="btn primary">+ Add time off</summary>
-          <div className="card pop">
-            <h3>Log time off for someone</h3>
-            <p className="small muted" style={{ marginTop: 0 }}>It&apos;s approved straight away.</p>
-            <form action={addForStaff}>
-              <div className="field">
-                <label htmlFor="staffName">Who</label>
-                <input id="staffName" name="staffName" list="roster" required placeholder="Start typing a name" />
-                <datalist id="roster">{staff.filter((m) => m.active).map((m) => <option key={m.id} value={m.name} />)}</datalist>
-              </div>
-              <div className="form-grid two">
-                <div className="field"><label htmlFor="a-start">First day</label><input id="a-start" name="start" type="date" required defaultValue={now} /></div>
-                <div className="field"><label htmlFor="a-end">Last day</label><input id="a-end" name="end" type="date" defaultValue={now} /></div>
-              </div>
-              <div className="field">
-                <label>Type</label>
-                <div className="seg">
-                  {types.map((t, i) => <label key={t}><input type="radio" name="type" value={t} defaultChecked={i === 0} /><span>{t}</span></label>)}
-                </div>
-              </div>
-              <div className="field"><label htmlFor="a-note">Note</label><input id="a-note" name="note" type="text" /></div>
-              <button className="btn primary wide" type="submit">Add</button>
-            </form>
-          </div>
-        </details>
         </div>
       </div>
 
       {sp.error && <div className="notice">{sp.error}</div>}
       {sp.invited && Number(sp.invited) > 0 && <div className="notice good">Sent {plural(Number(sp.invited), "invite")}.</div>}
-      <div className="grid grid-3 stat-row">
-        <div className={`card stat ${pending.length ? "hot" : ""}`}>
-          <div className="label">Waiting for approval</div>
-          <div className="value">{pending.length}</div>
-        </div>
-        <div className="card stat">
-          <div className="label">Out today</div>
-          <div className="value">{outToday.length}</div>
-          <div className="small muted names">{outToday.map((r) => r.staffName).join(", ") || "Everyone's in"}</div>
-        </div>
-        <div className="card stat">
-          <div className="label">Out in the next 7 days</div>
-          <div className="value">{new Set(outWeek.map((r) => r.staffName)).size}</div>
-          <div className="small muted names">{[...new Set(outWeek.map((r) => first(r.staffName)))].join(", ") || "Nobody"}</div>
-        </div>
+      <div className="stat-strip">
+        <span className={pending.length ? "hot" : ""}><b>{pending.length}</b> waiting for approval</span>
+        <span title={outToday.map((r) => r.staffName).join(", ")}><b>{outToday.length}</b> out today{outToday.length ? `: ${outToday.map((r) => first(r.staffName)).join(", ")}` : ""}</span>
+        <span><b>{new Set(outWeek.map((r) => r.staffName)).size}</b> out in the next 7 days{outWeek.length ? `: ${[...new Set(outWeek.map((r) => first(r.staffName)))].join(", ")}` : ""}</span>
       </div>
 
       {pending.length > 0 && (
@@ -124,6 +88,14 @@ export default async function TimeOffManagerPage({
               <div key={r.id} className="approval">
                 <div className="who">
                   <b>{r.staffName}</b>
+                  {r.staffEmail ? (
+                    <div className="small muted">{r.staffEmail}</div>
+                  ) : (
+                    <div className="small warn-text">
+                      No email, so they won&apos;t hear back.{" "}
+                      <Link href={staffByName.get(r.staffName.toLowerCase()) ? `?tab=staff&edit=${staffByName.get(r.staffName.toLowerCase())}#staff-${staffByName.get(r.staffName.toLowerCase())}` : "?tab=staff"}>Add email</Link>
+                    </div>
+                  )}
                   <div className="small muted">
                     {r.type} · {plural(r.days, "day")} · asked {fmtDay(r.submittedAt.slice(0, 10), { month: "short", day: "numeric" })}
                   </div>
@@ -159,7 +131,7 @@ export default async function TimeOffManagerPage({
       {tab === "calendar" && <CalendarTab month={month} now={now} requests={live} holidays={holidays} tab={tab} types={types} />}
       {tab === "upcoming" && <UpcomingTab now={now} requests={requests} />}
       {tab === "totals" && <TotalsTab requests={requests} year={sp.year && /^\d{4}$/.test(sp.year) ? sp.year : now.slice(0, 4)} month={month} />}
-      {tab === "staff" && <StaffTab isAdmin={isAdmin} staff={staff} requests={approved} now={now} />}
+      {tab === "staff" && <StaffTab isAdmin={isAdmin} staff={staff} requests={approved} now={now} edit={sp.edit} />}
       {tab === "holidays" && <HolidaysTab holidays={holidays} now={now} />}
       {tab === "import" && isAdmin && <ImportTab imported={sp.imported} counts={{ requests: requests.filter((r) => r.source === "sheet").length, holidays: holidays.length, staff: staff.length }} />}
     </>
@@ -285,7 +257,7 @@ function TotalsTab({ requests, year, month }: { requests: TimeOffRequest[]; year
   );
 }
 
-async function StaffTab({ isAdmin, staff, requests, now }: { isAdmin: boolean; staff: { id: string; name: string; email?: string; phone?: string; active: boolean }[]; requests: TimeOffRequest[]; now: string }) {
+async function StaffTab({ isAdmin, staff, requests, now, edit }: { isAdmin: boolean; staff: { id: string; name: string; email?: string; phone?: string; active: boolean }[]; requests: TimeOffRequest[]; now: string; edit?: string }) {
   const users = isAdmin ? await (await store()).listUsers() : [];
   const login = (email?: string) => (email ? users.find((u) => u.email === email) : undefined);
   const toInvite = staff.filter((m) => {
@@ -316,7 +288,7 @@ async function StaffTab({ isAdmin, staff, requests, now }: { isAdmin: boolean; s
             const next = requests.filter((r) => r.staffName === m.name && r.end >= now).sort((a, b) => a.start.localeCompare(b.start))[0];
             const u = login(m.email);
             return (
-              <tr key={m.id}>
+              <tr key={m.id} id={`staff-${m.id}`} className={edit === m.id ? "row-focus" : undefined}>
                 <td><b>{m.name}</b>{!m.active && <> <span className="pill">Inactive</span></>}</td>
                 <td className="small">{m.email ?? <span className="muted">–</span>}</td>
                 <td className="small">{m.phone ?? <span className="muted">–</span>}</td>
@@ -329,17 +301,17 @@ async function StaffTab({ isAdmin, staff, requests, now }: { isAdmin: boolean; s
                       <div className="row" style={{ gap: 6 }}>
                         {u?.invitedAt ? (
                           <span className="pill approved" title={`Invited ${fmtDay(u.invitedAt.slice(0, 10), { month: "short", day: "numeric" })}`}>Invited</span>
-                        ) : u ? <span className="small muted">Not invited</span> : null}
-                        <form action={u ? inviteStaff : allowSignIn}>
+                        ) : <span className="small muted">Not invited</span>}
+                        <form action={inviteStaff}>
                           <input type="hidden" name="id" value={m.id} />
-                          <button className="btn ghost small" type="submit">{u ? (u.invitedAt ? "Resend" : "Invite") : "Allow sign-in"}</button>
+                          <button className="btn ghost small" type="submit">{u?.invitedAt ? "Resend" : "Invite"}</button>
                         </form>
                       </div>
                     )}
                   </td>
                 )}
                 <td>
-                  <details>
+                  <details open={edit === m.id}>
                     <summary className="btn small">Edit</summary>
                     <StaffForm member={m} />
                   </details>
