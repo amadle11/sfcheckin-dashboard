@@ -1,6 +1,5 @@
 import "server-only";
-import { store } from "./store";
-import { getSettings } from "./settings";
+import { getSettings, patchTimeOffSettings } from "./settings";
 import { sendMail } from "./notify";
 import { fmtRange, loadTimeOff, timeOffManagerEmails, today, totalsByPerson } from "./timeOff";
 import type { AppSettings } from "./types";
@@ -92,10 +91,6 @@ export async function runWeeklyReportIfDue(): Promise<{ sent: number; reason?: s
   if (t.weeklyReportSentOn === date) return { sent: 0, reason: "already-sent" };
   const to = await weeklyReportRecipients(settings);
   const sent = await sendWeeklyReport(to);
-  if (sent) {
-    const s = await store();
-    const fresh = await getSettings();
-    await s.saveSettings({ ...fresh, timeOff: { ...fresh.timeOff, weeklyReportSentOn: date } });
-  }
+  if (sent) await patchTimeOffSettings({ weeklyReportSentOn: date });
   return { sent, reason: sent ? undefined : "no-recipients-or-mail" };
 }

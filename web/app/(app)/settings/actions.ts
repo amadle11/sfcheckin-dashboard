@@ -4,12 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePage } from "@/lib/access";
 import { store } from "@/lib/store";
-import { getSettings } from "@/lib/settings";
+import { getSettings, patchTimeOffSettings } from "@/lib/settings";
 import { sendMail } from "@/lib/notify";
 import type { AppSettings } from "@/lib/types";
 import { TOGGLEABLE } from "@/lib/pages";
 import { randomBytes } from "crypto";
 import { sendWeeklyReport } from "@/lib/timeOffReport";
+import { syncFromSheet } from "@/lib/timeOffSheetSync";
 import { sendNewMemberAlerts, sendSampleAlert, todayET } from "@/lib/athleticsAlerts";
 
 const clean = (v: FormDataEntryValue | null, max = 200) => String(v ?? "").trim().slice(0, max);
@@ -63,6 +64,9 @@ export async function saveTimeOffSettings(form: FormData) {
     const n = Math.round(Number(form.get(k)));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : dflt;
   };
+  // Accept a full sheet link or just its id.
+  const sheetRaw = clean(form.get("sheetSyncId"), 300);
+  const sheetId = (/\/d\/([A-Za-z0-9_-]{20,})/.exec(sheetRaw)?.[1] ?? sheetRaw).replace(/[^A-Za-z0-9_-]/g, "");
   const decisionCc = emailList(form.get("decisionCc"));
   const reportTo = emailList(form.get("weeklyReportTo"));
   const bad = [...decisionCc, ...reportTo].find((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
@@ -82,6 +86,9 @@ export async function saveTimeOffSettings(form: FormData) {
       weeklyReportDay: int("weeklyReportDay", 0, 6, s.timeOff.weeklyReportDay ?? 1),
       weeklyReportHour: int("weeklyReportHour", 0, 23, s.timeOff.weeklyReportHour ?? 7),
       weeklyReportTo: reportTo.slice(0, 20),
+      sheetSync: form.get("sheetSync") === "on",
+      sheetSyncId: sheetId || s.timeOff.sheetSyncId,
+      sheetSyncStopped: form.get("sheetSync") === "on" ? undefined : s.timeOff.sheetSyncStopped,
     },
   }));
   back("saved=time-off#time-off");
@@ -89,6 +96,22 @@ export async function saveTimeOffSettings(form: FormData) {
 
 const emailList = (v: FormDataEntryValue | null) =>
   [...new Set(clean(v, 2000).toLowerCase().split(/[\s,;]+/).filter(Boolean))];
+
+/** Copies the old time-off sheet right now (whether or not the hourly copy is on). */
+export async function syncSheetNow() {
+  await requirePage("settings");
+  let line: string;
+  try {
+    const r = await syncFromSheet();
+    line = `${r.added} new, ${r.updated} changed, ${r.removed} removed`;
+    await patchTimeOffSettings({ sheetSyncedAt: new Date().toISOString(), sheetSyncResult: line });
+  } catch (err) {
+    back("error=" + encodeURIComponent((err as Error).message.slice(0, 200)) + "#time-off");
+  }
+  revalidatePath("/time-off");
+  revalidatePath("/time-off/manage");
+  back("saved=time-off#time-off");
+}
 
 /** Sends the weekly time-off report to the person pressing the button, right now. */
 export async function sendSampleTimeOffReport() {

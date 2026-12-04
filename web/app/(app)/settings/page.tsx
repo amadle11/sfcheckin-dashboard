@@ -3,7 +3,7 @@ import { canSee, isEnabled, requirePage } from "@/lib/access";
 import { SECTIONS, TOGGLEABLE } from "@/lib/pages";
 import { store } from "@/lib/store";
 import { getSettings, mailConfig } from "@/lib/settings";
-import { makeJobKey, runAthleticsAlerts, sendAthleticsSample, saveAthleticsSettings, saveMail, saveModules, saveTimeOffSettings, sendSampleTimeOffReport, sendTest } from "./actions";
+import { makeJobKey, runAthleticsAlerts, sendAthleticsSample, saveAthleticsSettings, saveMail, saveModules, saveTimeOffSettings, sendSampleTimeOffReport, sendTest, syncSheetNow } from "./actions";
 import { isConfigured, membershipTypes } from "@/lib/athletics";
 import { DAY_NAMES, weeklyReportRecipients } from "@/lib/timeOffReport";
 import { saveUser } from "../admin/actions";
@@ -152,6 +152,20 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <label htmlFor="decisionCc">Also copy <span className="muted">(optional)</span></label>
               <input id="decisionCc" name="decisionCc" type="text" defaultValue={(t.decisionCc ?? []).join(", ")} placeholder="email, email" />
             </div>
+            <h3 style={{ margin: "18px 0 8px" }}>Copy from the Google Sheet</h3>
+            <div className="field checks">
+              <label><input type="checkbox" name="sheetSync" defaultChecked={t.sheetSync !== false} /> Every hour, copy new and changed requests from the INTERNAL time-off sheet</label>
+            </div>
+            <div className="field">
+              <label htmlFor="sheetSyncId">Sheet link</label>
+              <input id="sheetSyncId" name="sheetSyncId" type="text" defaultValue={t.sheetSyncId ? `https://docs.google.com/spreadsheets/d/${t.sheetSyncId}/edit` : ""} />
+              <div className="small muted">
+                {t.sheetSync === false
+                  ? `Off${t.sheetSyncStopped ? `: ${t.sheetSyncStopped}` : ""}.`
+                  : "Turns itself off when the first request is entered in the app. Requests made or decided in the app are never overwritten."}
+                {t.sheetSyncedAt && <> Last copy {new Date(t.sheetSyncedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: {t.sheetSyncResult}.</>}
+              </div>
+            </div>
             <h3 style={{ margin: "18px 0 8px" }}>Weekly report</h3>
             <div className="field checks">
               <label><input type="checkbox" name="weeklyReport" defaultChecked={t.weeklyReport !== false} /> Email a weekly report: open requests, totals per person, upcoming time off</label>
@@ -177,9 +191,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </div>
             <button className="btn primary" type="submit">Save</button>
           </form>
-          <form action={sendSampleTimeOffReport} style={{ marginTop: 10 }}>
-            <button className="btn" type="submit">Send me this week&apos;s report</button>
-          </form>
+          <div className="row" style={{ marginTop: 10, gap: 8 }}>
+            <form action={syncSheetNow}>
+              <button className="btn" type="submit">Copy from the sheet now</button>
+            </form>
+            <form action={sendSampleTimeOffReport}>
+              <button className="btn" type="submit">Send me this week&apos;s report</button>
+            </form>
+          </div>
           <p className="small muted" style={{ marginBottom: 0 }}>
             Holidays and roster: <Link href="/time-off/manage?tab=holidays">Time Off</Link>.
           </p>
