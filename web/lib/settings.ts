@@ -18,6 +18,17 @@ export const getSettings = cache(async (): Promise<AppSettings> => {
   };
 });
 
+/**
+ * Changes a few time-off settings without clobbering anything else. Reads the stored copy,
+ * not the per-request cache, so two changes in one request don't undo each other.
+ */
+export async function patchTimeOffSettings(patch: Partial<AppSettings["timeOff"]>) {
+  const s = await store();
+  const saved = (await s.getSettings()) ?? {};
+  const timeOff = { ...DEFAULT_SETTINGS.timeOff, ...saved.timeOff, ...patch };
+  await s.saveSettings({ ...DEFAULT_SETTINGS, ...saved, timeOff } as AppSettings);
+}
+
 export interface MailConfig {
   transport: string; // an SMTP URL nodemailer understands
   from: string;

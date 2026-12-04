@@ -7,6 +7,7 @@ import { newId, store } from "@/lib/store";
 import { addDays, dayCount, isMine, isYmd, notifyManagers, notifyRequester, today } from "@/lib/timeOff";
 import { getSettings } from "@/lib/settings";
 import { sendInvite } from "@/lib/signInEmail";
+import { stopSheetSync } from "@/lib/timeOffSheetSync";
 import type { AppUser, StaffMember, TimeOffRequest, TimeOffType } from "@/lib/types";
 
 const clean = (v: FormDataEntryValue | null, max = 300) => String(v ?? "").trim().slice(0, max);
@@ -65,6 +66,7 @@ export async function requestTimeOff(form: FormData) {
     source: "app",
   };
   await (await store()).saveTimeOff(req);
+  await stopSheetSync(`${req.staffName} sent the first request in the app`);
   await notifyManagers(req);
   refresh();
   redirect(`/time-off?month=${start.slice(0, 7)}&sent=1`);
@@ -128,6 +130,7 @@ export async function addForStaff(form: FormData) {
     decidedBy: user.name,
     source: "app",
   });
+  await stopSheetSync(`${user.name} logged time off in the app`);
   refresh();
   redirect(`/time-off/manage?month=${start.slice(0, 7)}`);
 }

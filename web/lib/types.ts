@@ -139,6 +139,12 @@ export interface AppSettings {
     weeklyReportTo?: string[];
     /** The gym-time date it last went out, so it goes once a week. */
     weeklyReportSentOn?: string;
+    /** Copy requests from the old Google Sheet until the team uses the app. Turns itself off at the first request made in the app. */
+    sheetSync?: boolean;
+    sheetSyncId?: string; // the INTERNAL time-off spreadsheet
+    sheetSyncedAt?: string;
+    sheetSyncResult?: string; // one line for Settings
+    sheetSyncStopped?: string; // why it turned itself off
   };
   athletics: AthleticsSettings;
   /** Pages switched on or off under Settings › Modules (PageKey → on). Missing means the page's default. */
@@ -151,7 +157,7 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   mail: { fromName: "Signature Fitness" },
-  timeOff: { types: DEFAULT_TIME_OFF_TYPES, maxDays: 31, backdateDays: 30, emailManagersOnRequest: true, emailStaffOnDecision: true, ccManagersOnDecision: true, decisionCc: [], weeklyReport: true, weeklyReportDay: 1, weeklyReportHour: 7, weeklyReportTo: [] },
+  timeOff: { types: DEFAULT_TIME_OFF_TYPES, maxDays: 31, backdateDays: 30, emailManagersOnRequest: true, emailStaffOnDecision: true, ccManagersOnDecision: true, decisionCc: [], weeklyReport: true, weeklyReportDay: 1, weeklyReportHour: 7, weeklyReportTo: [], sheetSync: true, sheetSyncId: "1rRsOL1THnNDLRuQBX_0Y8wIz4MDBUKLMRRAvkxlFaSc" },
   athletics: { membershipTypes: [], nameContains: ["Athletic"], alertsOn: false, alertEmails: [] },
 };
 
