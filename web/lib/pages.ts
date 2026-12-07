@@ -84,10 +84,11 @@ export const TOGGLEABLE: Page[] = PAGES.filter((p) => p.key !== "admin" && p.key
 
 // --------------------------------------------------------------------- roles
 
-export type Role = "admin" | "executive" | "manager" | "staff";
+export type Role = "admin" | "executive" | "manager" | "staff" | "floor";
 
 export const ROLES: { key: Role; label: string; pages: PageKey[] | "all" }[] = [
-  { key: "staff", label: "Staff", pages: ["time-off"] },
+  { key: "floor", label: "Floor staff", pages: ["time-off"] },
+  { key: "staff", label: "Staff", pages: [] },
   { key: "manager", label: "Manager", pages: ["dashboard", "projects", "athletics", "time-off-manage", "time-off"] },
   { key: "executive", label: "Executive", pages: ["dashboard", "projects", "checkin", "athletics", "time-off-manage", "time-off"] },
   { key: "admin", label: "Admin", pages: "all" },
@@ -98,8 +99,20 @@ export const ROLE_LABEL: Record<string, string> = {
   executive: "Executive",
   manager: "Manager",
   staff: "Staff",
-  floor: "Staff", // older records
+  floor: "Floor staff",
 };
+
+/** Admins first, floor staff last: the order the People page lists people in. */
+export const ROLE_ORDER: Role[] = ["admin", "executive", "manager", "staff", "floor"];
+
+/**
+ * The role to show and edit. Before Floor staff was its own role, the people invited from the
+ * Time Off roster were saved as Staff with only the staff calendar, so those read as Floor staff.
+ */
+export function roleOf(u: { role: string; pages?: string[] }): Role {
+  if (u.role === "staff" && u.pages && u.pages.length > 0 && u.pages.every((p) => p === "time-off")) return "floor";
+  return (ROLE_ORDER as string[]).includes(u.role) ? (u.role as Role) : "staff";
+}
 
 /** What's planned but not built, shown on the Coming soon page. A module that's switched on drops off. */
 export const COMING_SOON: { key: PageKey | "commissions"; label: string; note: string }[] = [

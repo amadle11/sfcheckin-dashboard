@@ -102,6 +102,45 @@ export async function loadTimeOff(): Promise<TimeOffData> {
 }
 
 /** Requests that block the calendar: approved, plus pending ones so two people don't ask for the same day blind. */
+/**
+ * The year the team is planning for: the next one from December on, so 2027 is the
+ * main year while 2026 stays one click away.
+ */
+export function planYear(now = today()): string {
+  const y = Number(now.slice(0, 4));
+  return String(now.slice(5, 7) === "12" ? y + 1 : y);
+}
+
+/** US federal holidays for a year, with the Friday/Monday observed day when one falls on a weekend. */
+export function usHolidays(year: number): { date: string; name: string }[] {
+  const ymd = (m: number, d: number) => `${year}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const dow = (m: number, d: number) => new Date(Date.UTC(year, m - 1, d)).getUTCDay();
+  const nth = (m: number, weekday: number, n: number) => 1 + ((weekday - dow(m, 1) + 7) % 7) + (n - 1) * 7;
+  const last = (m: number, weekday: number) => {
+    const days = new Date(Date.UTC(year, m, 0)).getUTCDate();
+    return days - ((dow(m, days) - weekday + 7) % 7);
+  };
+  const out: { date: string; name: string }[] = [];
+  const fixed = (m: number, d: number, name: string) => {
+    const w = dow(m, d);
+    if (w === 6) out.push({ date: addDays(ymd(m, d), -1), name: `${name} (Observed)` });
+    if (w === 0) out.push({ date: addDays(ymd(m, d), 1), name: `${name} (Observed)` });
+    out.push({ date: ymd(m, d), name });
+  };
+  fixed(1, 1, "New Year's Day");
+  out.push({ date: ymd(1, nth(1, 1, 3)), name: "Martin Luther King Jr. Day" });
+  out.push({ date: ymd(2, nth(2, 1, 3)), name: "Presidents' Day" });
+  out.push({ date: ymd(5, last(5, 1)), name: "Memorial Day" });
+  fixed(6, 19, "Juneteenth");
+  fixed(7, 4, "Independence Day");
+  out.push({ date: ymd(9, nth(9, 1, 1)), name: "Labor Day" });
+  out.push({ date: ymd(10, nth(10, 1, 2)), name: "Columbus Day" });
+  fixed(11, 11, "Veterans Day");
+  out.push({ date: ymd(11, nth(11, 4, 4)), name: "Thanksgiving Day" });
+  fixed(12, 25, "Christmas Day");
+  return out.filter((h) => h.date.startsWith(String(year))).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export const blocking = (r: TimeOffRequest) => r.status === "approved" || r.status === "pending";
 
 export function isMine(user: AppUser, r: TimeOffRequest): boolean {

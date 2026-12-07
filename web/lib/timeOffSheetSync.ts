@@ -77,10 +77,11 @@ export async function syncFromSheet(settings?: AppSettings): Promise<SheetSyncRe
 
   // Roster first, so new requests can pick up emails. Only fills gaps; edits in the app win.
   const roster = await s.listStaff();
+  const removedNames = new Set(st.timeOff.removedStaff ?? []);
   let people = 0;
   for (const row of resourceRows.slice(1)) {
     const name = (row[0] ?? "").trim();
-    if (!name) continue;
+    if (!name || removedNames.has(name.toLowerCase())) continue;
     const email = (row[2] ?? "").trim().toLowerCase() || undefined;
     const phone = (row[1] ?? "").trim() || undefined;
     const existing = roster.find((m) => m.name.toLowerCase() === name.toLowerCase());
