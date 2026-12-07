@@ -8,7 +8,7 @@ There are two copies of the app:
 |---|---|---|
 | Who uses it | Staff, managers, Pablo | Only you, to try changes |
 | Cloud Run service | `sigfit-reporting` | `sigfit-reporting-dev` |
-| Data (Firestore) | `(default)` database | `dev` database (starts empty) |
+| Data (Firestore) | `(default)` database | `sigfit-dev` database (starts empty) |
 | BigQuery check-ins | reads and imports | reads only |
 | Emails | go to the real people | every email goes to the admin you name, marked `[DEV]` |
 | Scheduled jobs | Athletics check, check-in import, time-off report | none |

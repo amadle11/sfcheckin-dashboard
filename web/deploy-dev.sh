@@ -8,7 +8,7 @@
 #
 # The dev copy is walled off from the live app:
 #  - its own Cloud Run service (sigfit-reporting-dev) and its own link
-#  - its own Firestore database ("dev"), so test time off, people and settings never touch live
+#  - its own Firestore database ("sigfit-dev"), so test time off, people and settings never touch live
 #  - its own service account that can only READ BigQuery and can only use the dev database
 #  - no scheduled jobs, and every email goes to the admin(s) below instead of staff or Pablo
 #  - scales to zero when nobody is using it, so it costs pennies
@@ -18,7 +18,7 @@ set -euo pipefail
 PROJECT=sigfit
 REGION=us-east1
 SERVICE=sigfit-reporting-dev
-DB=dev
+DB=sigfit-dev
 SA_NAME=sigfit-reporting-dev
 SA="$SA_NAME@$PROJECT.iam.gserviceaccount.com"
 LIVE_SERVICE=sigfit-reporting
