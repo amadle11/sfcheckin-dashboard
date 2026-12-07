@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { SkeletonRow } from "@/components/Skeleton";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getAccess, homeFor } from "@/lib/access";
+import { getAccess, homeFor, isEnabled } from "@/lib/access";
+import { COMING_SOON, pageByKey } from "@/lib/pages";
 import { store } from "@/lib/store";
 import { byPriority, canView, isOpen } from "@/lib/projects";
 import { dailyCounts, recentCounts, yearToDate } from "@/lib/bigquery";
@@ -15,22 +16,23 @@ import { Trend } from "@/components/Charts";
 import { ProjectCard } from "@/components/ItemBits";
 import type { AppSettings, AppUser } from "@/lib/types";
 
-export const metadata = { title: "Overview · Signature Fitness" };
+export const metadata = { title: "Home · Signature Fitness" };
 
-// The executive summary: one row per area this person can open. Each area loads on its own,
-// so one slow or broken source doesn't take the page down.
+// Home: a row per area this person can open (each loads on its own, so one slow source
+// doesn't take the page down), then what's coming next.
 export default async function Overview() {
   const access = await getAccess();
   if (!access) redirect("/signin");
   if (!access.can("dashboard")) redirect(homeFor(access));
   const { user, settings, can } = access;
+  const soon = COMING_SOON.filter((c) => { const p = pageByKey(c.key); return !p || !isEnabled(p, settings); });
   const date = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/New_York" });
 
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>Overview</h1>
+          <h1>Home</h1>
           <div className="muted">{date}</div>
         </div>
       </div>
@@ -39,6 +41,21 @@ export default async function Overview() {
       {can("athletics") && <Suspense fallback={<SkeletonRow title="Athletics" />}><AthleticsRow settings={settings} /></Suspense>}
       {can("time-off-manage") && <Suspense fallback={<SkeletonRow title="Time Off" />}><TimeOffRow /></Suspense>}
       {can("projects") && <Suspense fallback={<SkeletonRow title="Priority projects" />}><ProjectsRow user={user} /></Suspense>}
+
+      {soon.length > 0 && (
+        <section className="ov-row">
+          <div className="ov-head"><h2>What&apos;s coming</h2></div>
+          <div className="soon-grid">
+            {soon.map((c) => (
+              <div key={c.key} className="card soon-card">
+                <span className="soon-dot" aria-hidden />
+                <b>{c.label}</b>
+                <span className="muted small">{c.note}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </>
   );
 }

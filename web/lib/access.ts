@@ -3,7 +3,7 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { store } from "./store";
 import { getSettings } from "./settings";
-import { GRANTABLE, PAGES, pageByKey, type Page, type PageKey } from "./pages";
+import { GRANTABLE, MODULES_REV, PAGES, pageByKey, type Page, type PageKey } from "./pages";
 import type { AppSettings, AppUser } from "./types";
 
 // Who can open what. Every page, server action and API route checks here on the server;
@@ -63,9 +63,9 @@ export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
 
 // ------------------------------------------------------------------ modules
 
-export function isEnabled(page: Page, settings: Pick<AppSettings, "modules">): boolean {
+export function isEnabled(page: Page, settings: Pick<AppSettings, "modules" | "modulesRev">): boolean {
   if (page.key === "admin" || page.key === "settings") return true;
-  const v = settings.modules?.[page.key];
+  const v = settings.modulesRev === MODULES_REV ? settings.modules?.[page.key] : undefined;
   return v === undefined ? !page.hiddenByDefault : v;
 }
 
@@ -100,7 +100,7 @@ export function grantedPages(user: AppUser): Set<PageKey> {
   return set;
 }
 
-export function canSee(user: AppUser, key: PageKey, settings: Pick<AppSettings, "modules">): boolean {
+export function canSee(user: AppUser, key: PageKey, settings: Pick<AppSettings, "modules" | "modulesRev">): boolean {
   const page = pageByKey(key);
   if (!page || !isEnabled(page, settings)) return false;
   if (page.adminOnly) return user.role === "admin";

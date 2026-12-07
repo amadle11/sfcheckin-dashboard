@@ -54,11 +54,11 @@ export interface Page {
 }
 
 export const PAGES: Page[] = [
-  { key: "dashboard", label: "Overview", href: "/", section: "dashboard", grants: "Executive summary" },
-  { key: "projects", label: "Projects", href: "/projects", section: "dashboard", grants: "View and add initiatives" },
+  { key: "dashboard", label: "Home", href: "/", section: "dashboard", grants: "Home: Time Off summary and what's coming" },
+  { key: "projects", label: "Projects", href: "/projects", section: "dashboard", grants: "View and add initiatives", hiddenByDefault: true },
 
-  { key: "checkin", label: "Check-In", href: "/checkin", section: "reporting", grants: "All member check-ins" },
-  { key: "athletics", label: "Athletics", href: "/athletics", section: "reporting", parent: "checkin", grants: "Athletics members, check-ins, notes" },
+  { key: "checkin", label: "Check-In", href: "/checkin", section: "reporting", grants: "All member check-ins", hiddenByDefault: true },
+  { key: "athletics", label: "Athletics", href: "/athletics", section: "reporting", parent: "checkin", grants: "Athletics members, check-ins, notes", hiddenByDefault: true },
   { key: "group-fitness", label: "Group Fitness", href: "/group-fitness", section: "reporting", hiddenByDefault: true },
   { key: "members", label: "Members", href: "/members", section: "reporting", hiddenByDefault: true },
   { key: "billing", label: "Billing", href: "/billing", section: "reporting", hiddenByDefault: true },
@@ -114,12 +114,21 @@ export function roleOf(u: { role: string; pages?: string[] }): Role {
   return (ROLE_ORDER as string[]).includes(u.role) ? (u.role as Role) : "staff";
 }
 
-/** What's planned but not built, shown on the Coming soon page. A module that's switched on drops off. */
+/** What's planned, shown on Home. A module that's switched on drops off. */
 export const COMING_SOON: { key: PageKey | "commissions"; label: string; note: string }[] = [
-  { key: "group-fitness", label: "Group Fitness", note: "Attendance, unique members, instructors" },
-  { key: "members", label: "Members", note: "Joins, cancels, retention" },
-  { key: "commissions", label: "Commissions", note: "Personal training and group fitness" },
-  { key: "personal-training", label: "Personal Training", note: "Sessions and leads" },
-  { key: "billing", label: "Billing", note: "Collections and past due" },
+  { key: "group-fitness", label: "Group Fitness", note: "Attendance and unique members" },
+  { key: "athletics", label: "Athletics", note: "Members, check-ins, new-member alerts" },
   { key: "juice-bar", label: "Juice Bar", note: "Sales and margin" },
+  { key: "checkin", label: "Check-ins", note: "Daily visits and ghost members" },
+  { key: "members", label: "Members", note: "Joins, cancels, retention" },
+  { key: "personal-training", label: "Personal Training", note: "Sessions and leads" },
+  { key: "commissions", label: "Commissions", note: "Personal training and group fitness" },
+  { key: "billing", label: "Billing", note: "Collections and past due" },
 ];
+
+/**
+ * Bump when the default set of pages changes for everyone. Module switches saved under an
+ * older number are ignored, so a new default (like parking Check-In for the Time Off launch)
+ * takes effect; saving Settings › Modules again stores the new number.
+ */
+export const MODULES_REV = 2;

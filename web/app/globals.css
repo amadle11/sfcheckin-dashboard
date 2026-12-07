@@ -780,3 +780,8 @@ details.add .pop form.form-grid { display: grid; gap: 10px; }
   table.people tr.group-row th { display: table-cell !important; }
   table.people .role { white-space: nowrap; }
 }
+@media (max-width: 600px) {
+  .soon-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .soon-card { padding: 14px; }
+  .soon-card b { font-size: 14px; }
+}
