@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import AppShell, { type ShellGroup } from "@/components/AppShell";
-import { getAccess, homeFor, isEnabled } from "@/lib/access";
-import { COMING_SOON, SECTIONS, ROLE_LABEL, pageByKey } from "@/lib/pages";
+import { getAccess, homeFor } from "@/lib/access";
+import { SECTIONS, ROLE_LABEL } from "@/lib/pages";
 
 export const dynamic = "force-dynamic";
 
@@ -27,9 +27,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   })).filter((g) => g.items.length > 0);
 
   // Everyone with the Overview sees what's planned; staff with only Time Off don't.
-  const soon = can("dashboard")
-    ? COMING_SOON.filter((c) => { const p = pageByKey(c.key); return !p || !isEnabled(p, settings); }).length
-    : 0;
+  // What's coming is on Home now, so the sidebar doesn't repeat it.
+  const soon = 0;
 
   const devMode = process.env.NODE_ENV !== "production" && !!process.env.DEV_LOGIN_EMAIL;
   async function signOut() {

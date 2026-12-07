@@ -151,6 +151,8 @@ export interface AppSettings {
   athletics: AthleticsSettings;
   /** Pages switched on or off under Settings › Modules (PageKey → on). Missing means the page's default. */
   modules?: Record<string, boolean>;
+  /** Which MODULES_REV the switches above were saved under. */
+  modulesRev?: number;
   /** Key the scheduled ABC import uses to ask the app to send new-member alerts. */
   jobKey?: string;
   updatedAt?: string;

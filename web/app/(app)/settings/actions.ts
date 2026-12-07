@@ -7,7 +7,7 @@ import { store } from "@/lib/store";
 import { getSettings, patchTimeOffSettings } from "@/lib/settings";
 import { sendMail } from "@/lib/notify";
 import type { AppSettings } from "@/lib/types";
-import { TOGGLEABLE } from "@/lib/pages";
+import { MODULES_REV, TOGGLEABLE } from "@/lib/pages";
 import { randomBytes } from "crypto";
 import { sendWeeklyReport } from "@/lib/timeOffReport";
 import { syncFromSheet } from "@/lib/timeOffSheetSync";
@@ -182,6 +182,6 @@ export async function saveModules(form: FormData) {
   const on = new Set(form.getAll("on").map(String));
   const modules: Record<string, boolean> = {};
   for (const p of TOGGLEABLE) modules[p.key] = on.has(p.key);
-  await save(user, (s) => ({ ...s, modules }));
+  await save(user, (s) => ({ ...s, modules, modulesRev: MODULES_REV }));
   back("saved=modules#modules");
 }
