@@ -1,5 +1,37 @@
 # Deploying Sig Fit Reporting
 
+## Dev and live: two links
+
+There are two copies of the app:
+
+| | Live | Dev |
+|---|---|---|
+| Who uses it | Staff, managers, Pablo | Only you, to try changes |
+| Cloud Run service | `sigfit-reporting` | `sigfit-reporting-dev` |
+| Data (Firestore) | `(default)` database | `dev` database (starts empty) |
+| BigQuery check-ins | reads and imports | reads only |
+| Emails | go to the real people | every email goes to the admin you name, marked `[DEV]` |
+| Scheduled jobs | Athletics check, check-in import, time-off report | none |
+| Deployed with | `bash web/cloud-setup.sh` (from `main`) | `bash web/deploy-dev.sh <branch>` |
+| Cost | about $10/month (kept warm) | pennies; sleeps when unused (first open takes a few seconds) |
+
+The dev copy shows an amber **DEV** pill in the top bar and on the sign-in page.
+
+How a change goes live:
+
+1. Claude puts the change on a branch and opens a pull request.
+2. In Cloud Shell: `bash web/deploy-dev.sh <branch>`, then try it on the dev link.
+3. Happy with it? Merge the pull request into `main`.
+4. In Cloud Shell: `git checkout -f main && git pull origin main && bash web/cloud-setup.sh`.
+
+`cloud-setup.sh` stops and asks you to type `LIVE` if you aren't on `main`.
+
+Dev starts with no data. To try things with real staff and time off, copy the live data in
+(live is only read; dev's copy is replaced): `bash web/deploy-dev.sh --copy-live`.
+
+The first dev deploy prints two lines to add to the Google sign-in client, so sign-in
+works on the dev link. That's a one-time step.
+
 The app runs on **Cloud Run** in the existing `sigfit` Google Cloud project, next to the
 BigQuery check-in data. People and projects are stored in **Firestore** in the same
 project. Sign-in is **Google**.

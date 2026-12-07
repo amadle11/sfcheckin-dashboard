@@ -20,7 +20,7 @@ export async function sendSignInLink(email: string, url: string) {
     subject: "Your sign-in link",
     text: `Use this link to sign in to Signature Fitness. It works once, for the next hour.\n\n${url}\n\nIf you didn't ask for it, you can ignore this email.`,
     html: branded("Sign in", ["Tap the button to sign in. It works once, for the next hour."], { label: "SIGN IN", url }, "If you didn't ask for this, you can ignore it."),
-  }, { throwOnError: true });
+  }, { throwOnError: true, devPassThrough: true });
 }
 
 /**

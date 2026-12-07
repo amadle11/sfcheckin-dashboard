@@ -13,6 +13,15 @@ SA="$SA_NAME@$PROJECT.iam.gserviceaccount.com"
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 cd "$(dirname "$0")/.."
 
+# This is the LIVE app staff use. Only main goes live; try other branches on dev first
+# (bash web/deploy-dev.sh <branch>).
+BRANCH_NOW=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
+if [ "$BRANCH_NOW" != "main" ]; then
+  echo "You're on '$BRANCH_NOW', not main. This deploys to the LIVE app."
+  read -r -p "Type LIVE to deploy it anyway, or press Enter to stop: " SURE
+  [ "$SURE" = "LIVE" ] || { echo "Stopped. Nothing changed."; exit 1; }
+fi
+
 gcloud config set project "$PROJECT" >/dev/null
 
 ADMIN_EMAIL=$(gcloud config get-value account 2>/dev/null)

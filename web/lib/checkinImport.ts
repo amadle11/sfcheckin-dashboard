@@ -5,6 +5,7 @@ import { join } from "path";
 import { abcConfigured, checkinsForDay } from "./abc";
 import { bigQueryClient, clearQueryCache } from "./bigquery";
 import { todayISO } from "./dates";
+import { isDev } from "./env";
 
 // Loads yesterday's and today's check-ins from ABC into BigQuery, the same way the Python
 // import does (ingest/abc_to_bigquery.py): each day's partition is replaced whole, so
@@ -67,6 +68,7 @@ async function loadDay(day: string): Promise<number> {
 
 /** Check-ins loaded per day (club time), e.g. { "2026-12-01": 612, "2026-12-02": 540 }. */
 export async function importRecentCheckins(): Promise<{ skipped?: string; days: Record<string, number> }> {
+  if (isDev()) return { skipped: "dev copy: never writes to BigQuery", days: {} };
   if (!abcConfigured()) return { skipped: "ABC keys aren't set on the app", days: {} };
   const today = todayISO();
   const days: Record<string, number> = {};
