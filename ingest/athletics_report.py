@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 
@@ -149,10 +150,21 @@ def main():
 
     # ABC class bookings by Athletics members, by event name (in case Athletics runs as classes).
     ids = {r["member_id"] for r in roster}
-    events, bookings, per_member = defaultdict(lambda: Counter()), 0, Counter()
+    events, bookings, per_member, skipped = defaultdict(lambda: Counter()), 0, Counter(), []
     day = start
     while day <= end:
-        for e in fetch_pages("/calendars/events", "events", {"eventDateRange": f"{day},{day + timedelta(days=1)}"}):
+        evs = None
+        for attempt in range(5):
+            try:
+                evs = fetch_pages("/calendars/events", "events", {"eventDateRange": f"{day},{day + timedelta(days=1)}"})
+                break
+            except Exception as err:  # ABC sometimes answers 502; wait and retry
+                print(f"{day}: retry {attempt + 1} ({str(err)[:40]})", flush=True)
+                time.sleep(10 * (attempt + 1))
+        if evs is None:
+            skipped.append(day.isoformat())
+            evs = []
+        for e in evs:
             if (e.get("eventTimestamp") or "")[:10] != day.isoformat() or "cancel" in str(e.get("status") or "").lower():
                 continue
             name = (e.get("eventName") or "").strip().upper()
@@ -183,7 +195,7 @@ def main():
     tabs["ath_members"] = rows
     tabs["ath_meta"] = [["key", "value"], ["run_at", datetime.now(timezone.utc).isoformat()],
                         ["start", start.isoformat()], ["end", end.isoformat()],
-                        ["types", json.dumps(TYPES)], ["snapshots", json.dumps(first, default=str)],
+                        ["types", json.dumps(TYPES)], ["event_days_skipped", json.dumps(skipped)], ["snapshots", json.dumps(first, default=str)],
                         ["members_loaded_at", s(q(client, f"SELECT MAX(loaded_at) AS t FROM {M}", start, end)[0]["t"])]]
 
     have = {x["properties"]["title"] for x in meta.json().get("sheets", [])}
