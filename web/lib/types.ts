@@ -1,4 +1,4 @@
-/** "floor" is the older name for Staff; records saved before the restructure may still have it. */
+/** "floor" is Floor staff (the Time Off calendar only); "staff" is anyone else on staff, with pages picked per person. */
 export type Role = "admin" | "executive" | "manager" | "staff" | "floor";
 
 export interface AppUser {
@@ -145,6 +145,8 @@ export interface AppSettings {
     sheetSyncedAt?: string;
     sheetSyncResult?: string; // one line for Settings
     sheetSyncStopped?: string; // why it turned itself off
+    /** Names removed from the roster, so the sheet copy doesn't bring them back. Lowercased. */
+    removedStaff?: string[];
   };
   athletics: AthleticsSettings;
   /** Pages switched on or off under Settings › Modules (PageKey → on). Missing means the page's default. */

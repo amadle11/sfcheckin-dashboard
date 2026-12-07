@@ -3,12 +3,12 @@ import { requirePage } from "@/lib/access";
 import ViewSwitch from "@/components/ViewSwitch";
 import MonthCalendar, { type DayChip } from "@/components/MonthCalendar";
 import {
-  addDays, covers, fmtDay, fmtRange, loadTimeOff, monthLabel, monthWeeks, overlaps, parseMonth, shiftMonth, today, totalsByPerson,
+  addDays, covers, fmtDay, fmtRange, loadTimeOff, monthLabel, monthWeeks, overlaps, parseMonth, planYear, shiftMonth, today, totalsByPerson,
 } from "@/lib/timeOff";
 import { TIME_OFF_STATUS_LABEL, type TimeOffRequest } from "@/lib/types";
 import { getSettings } from "@/lib/settings";
 import {
-  decideRequest, importFromSheets, inviteStaff, removeHoliday, saveHoliday, saveStaffMember,
+  addYearHolidays, decideRequest, importFromSheets, inviteStaff, removeHoliday, removeStaffMember, saveHoliday, saveStaffMember, setStaffActive,
 } from "../actions";
 import { store } from "@/lib/store";
 
@@ -33,7 +33,7 @@ const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w === "person" ? 
 export default async function TimeOffManagerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; tab?: string; year?: string; imported?: string; invited?: string; edit?: string; error?: string }>;
+  searchParams: Promise<{ month?: string; tab?: string; year?: string; imported?: string; invited?: string; edit?: string; confirm?: string; removed?: string; error?: string }>;
 }) {
   const user = await requirePage("time-off-manage");
   const isAdmin = user.role === "admin";
@@ -130,9 +130,9 @@ export default async function TimeOffManagerPage({
 
       {tab === "calendar" && <CalendarTab month={month} now={now} requests={live} holidays={holidays} tab={tab} types={types} />}
       {tab === "upcoming" && <UpcomingTab now={now} requests={requests} />}
-      {tab === "totals" && <TotalsTab requests={requests} year={sp.year && /^\d{4}$/.test(sp.year) ? sp.year : now.slice(0, 4)} month={month} />}
-      {tab === "staff" && <StaffTab isAdmin={isAdmin} staff={staff} requests={approved} now={now} edit={sp.edit} />}
-      {tab === "holidays" && <HolidaysTab holidays={holidays} now={now} />}
+      {tab === "totals" && <TotalsTab requests={requests} staff={staff} year={sp.year && /^\d{4}$/.test(sp.year) ? sp.year : planYear(now)} plan={planYear(now)} month={month} />}
+      {tab === "staff" && <StaffTab isAdmin={isAdmin} staff={staff} requests={approved} now={now} edit={sp.edit} confirm={sp.confirm} removed={sp.removed} />}
+      {tab === "holidays" && <HolidaysTab holidays={holidays} now={now} plan={planYear(now)} />}
       {tab === "import" && isAdmin && <ImportTab imported={sp.imported} counts={{ requests: requests.filter((r) => r.source === "sheet").length, holidays: holidays.length, staff: staff.length }} />}
     </>
   );
@@ -220,32 +220,43 @@ function UpcomingTab({ now, requests }: { now: string; requests: TimeOffRequest[
   );
 }
 
-function TotalsTab({ requests, year, month }: { requests: TimeOffRequest[]; year: string; month: string }) {
-  const rows = totalsByPerson(requests, year);
-  const years = [...new Set(requests.map((r) => r.start.slice(0, 4)))].sort();
+function TotalsTab({ requests, staff, year, plan, month }: { requests: TimeOffRequest[]; staff: Member[]; year: string; plan: string; month: string }) {
+  const prev = String(Number(year) - 1);
+  const counted = totalsByPerson(requests, year);
+  const prevDays = new Map(totalsByPerson(requests, prev).map((t) => [t.name, t.days]));
+  // Everyone on the roster shows up, so a new year starts as a full list at zero.
+  const names = new Set(counted.map((t) => t.name));
+  const rows = [
+    ...counted,
+    ...staff.filter((m) => m.active && !names.has(m.name)).map((m) => ({ name: m.name, requests: 0, days: 0, byType: {} as Record<string, number>, approved: 0, rejected: 0, pending: 0 })),
+  ].sort((a, b) => b.days - a.days || (prevDays.get(b.name) ?? 0) - (prevDays.get(a.name) ?? 0) || a.name.localeCompare(b.name));
+  const years = [...new Set([plan, ...requests.map((r) => r.start.slice(0, 4))])].filter((y) => y <= plan).sort().reverse();
   const typeCols = [...new Set(rows.flatMap((t) => Object.keys(t.byType)))].sort();
+  const max = Math.max(...rows.map((x) => x.days), 1);
+  const showPrev = years.includes(prev);
   return (
     <div className="card table-wrap">
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <h2 style={{ margin: 0 }}>Totals for {year}</h2>
-        <div className="row" style={{ gap: 4 }}>
-          {years.map((y) => <Link key={y} className={`btn small ${y === year ? "primary" : ""}`} href={`?tab=totals&month=${month}&year=${y}`}>{y}</Link>)}
+        <h2 style={{ margin: 0 }}>{year} totals{year < plan && <span className="muted"> · for reference</span>}</h2>
+        <div className="seg-links">
+          {years.map((y) => <Link key={y} className={y === year ? "active" : ""} href={`?tab=totals&month=${month}&year=${y}`}>{y}</Link>)}
         </div>
       </div>
-      <p className="small muted">Approved days, by start date.</p>
+      <p className="small muted">Approved days, by start date.{showPrev && <> The {prev} column is last year&apos;s total for comparison.</>}</p>
       {rows.length === 0 ? <div className="empty">No time off in {year}.</div> : (
         <table className="totals">
-          <thead><tr><th>Name</th><th>Days off</th>{typeCols.map((t) => <th key={t}>{t}</th>)}<th>Requests</th><th>Approved</th><th>Rejected</th><th>Waiting</th></tr></thead>
+          <thead><tr><th>Name</th><th>Days off</th>{typeCols.map((t) => <th key={t}>{t}</th>)}{showPrev && <th>{prev} total</th>}<th>Requests</th><th>Approved</th><th>Rejected</th><th>Waiting</th></tr></thead>
           <tbody>
             {rows.map((t) => (
               <tr key={t.name}>
                 <td><b>{t.name}</b></td>
                 <td>
-                  <div className="bar-cell"><span className="bar" style={{ width: `${Math.min(100, (t.days / Math.max(...rows.map((x) => x.days), 1)) * 100)}%` }} /><b>{t.days}</b></div>
+                  <div className="bar-cell"><span className="bar" style={{ width: `${Math.min(100, (t.days / max) * 100)}%` }} /><b>{t.days}</b></div>
                 </td>
                 {typeCols.map((c) => <td key={c}>{t.byType[c] ?? 0}</td>)}
-                <td>{t.requests}</td>
-                <td>{t.approved}</td>
+                {showPrev && <td className="muted">{prevDays.get(t.name) ?? 0}</td>}
+                <td>{t.requests || ""}</td>
+                <td>{t.approved || ""}</td>
                 <td>{t.rejected || ""}</td>
                 <td>{t.pending || ""}</td>
               </tr>
@@ -257,97 +268,138 @@ function TotalsTab({ requests, year, month }: { requests: TimeOffRequest[]; year
   );
 }
 
-async function StaffTab({ isAdmin, staff, requests, now, edit }: { isAdmin: boolean; staff: { id: string; name: string; email?: string; phone?: string; active: boolean }[]; requests: TimeOffRequest[]; now: string; edit?: string }) {
+type Member = { id: string; name: string; email?: string; phone?: string; active: boolean };
+
+async function StaffTab({ isAdmin, staff, requests, now, edit, confirm, removed }: { isAdmin: boolean; staff: Member[]; requests: TimeOffRequest[]; now: string; edit?: string; confirm?: string; removed?: string }) {
   const users = isAdmin ? await (await store()).listUsers() : [];
   const login = (email?: string) => (email ? users.find((u) => u.email === email) : undefined);
-  const toInvite = staff.filter((m) => {
+  const active = staff.filter((m) => m.active).sort((a, b) => a.name.localeCompare(b.name));
+  const inactive = staff.filter((m) => !m.active).sort((a, b) => a.name.localeCompare(b.name));
+  const toInvite = active.filter((m) => {
     const u = login(m.email);
-    return m.active && m.email && !u?.invitedAt && u?.active !== false;
+    return m.email && !u?.invitedAt && u?.active !== false;
   });
-  const noEmail = staff.filter((m) => m.active && !m.email);
+  const noEmail = active.filter((m) => !m.email);
+  const cols = isAdmin ? 6 : 5;
+
+  const signIn = (m: Member) => {
+    const u = login(m.email);
+    if (!m.email) return <span className="small muted">Needs email</span>;
+    if (u?.active === false) return <span className="pill">Paused</span>;
+    return (
+      <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+        {u?.invitedAt ? (
+          <span className="pill approved" title={`Invited ${fmtDay(u.invitedAt.slice(0, 10), { month: "short", day: "numeric" })}`}>Invited</span>
+        ) : <span className="small muted">Not invited</span>}
+        <form action={inviteStaff}>
+          <input type="hidden" name="id" value={m.id} />
+          <button className="btn ghost small" type="submit">{u?.invitedAt ? "Resend" : "Invite"}</button>
+        </form>
+      </div>
+    );
+  };
+
+  const editRow = (m: Member) => {
+    const f = `edit-${m.id}`;
+    return (
+      <tr key={m.id} id={`staff-${m.id}`} className="row-focus edit-row">
+        <td><input form={f} name="name" type="text" required defaultValue={m.name} aria-label="Full name" /></td>
+        <td><input form={f} name="email" type="email" defaultValue={m.email} placeholder="Email" aria-label="Email" autoFocus={!m.email} /></td>
+        <td><input form={f} name="phone" type="text" defaultValue={m.phone} placeholder="Phone" aria-label="Phone" /></td>
+        <td colSpan={cols - 3}>
+          {confirm === "remove" ? (
+            <div className="row edit-actions">
+              <span className="small">Remove {m.name} for good?</span>
+              <form action={removeStaffMember}>
+                <input type="hidden" name="id" value={m.id} />
+                <button className="btn danger small" type="submit">Yes, remove</button>
+              </form>
+              <Link className="btn small" href={`?tab=staff&edit=${m.id}#staff-${m.id}`}>Keep</Link>
+            </div>
+          ) : (
+            <div className="row edit-actions">
+              <form id={f} action={saveStaffMember}>
+                <input type="hidden" name="id" value={m.id} />
+                <button className="btn primary small" type="submit">Save</button>
+              </form>
+              <Link className="btn small" href="?tab=staff">Cancel</Link>
+              <form action={setStaffActive}>
+                <input type="hidden" name="id" value={m.id} />
+                <input type="hidden" name="active" value={m.active ? "off" : "on"} />
+                <button className="btn ghost small" type="submit">{m.active ? "Make inactive" : "Make active"}</button>
+              </form>
+              <Link className="btn ghost small danger" href={`?tab=staff&edit=${m.id}&confirm=remove#staff-${m.id}`}>Remove</Link>
+            </div>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
+  const row = (m: Member) => {
+    if (edit === m.id) return editRow(m);
+    const next = requests.filter((r) => r.staffName === m.name && r.end >= now).sort((a, b) => a.start.localeCompare(b.start))[0];
+    return (
+      <tr key={m.id} id={`staff-${m.id}`}>
+        <td><b>{m.name}</b></td>
+        <td className="small">{m.email ?? <Link className="warn-text" href={`?tab=staff&edit=${m.id}#staff-${m.id}`}>Add email</Link>}</td>
+        <td className="small">{m.phone ?? <span className="muted dash">–</span>}</td>
+        {m.active && <td className="small">{next ? <><span className="phone-only muted">Next off </span>{fmtRange(next.start, next.end)}</> : <span className="muted dash">–</span>}</td>}
+        {m.active && isAdmin && <td>{signIn(m)}</td>}
+        {!m.active && <td colSpan={cols - 4} />}
+        <td className="actions-cell"><Link className="btn small" href={`?tab=staff&edit=${m.id}#staff-${m.id}`}>Edit</Link></td>
+      </tr>
+    );
+  };
+
   return (
     <div className="card table-wrap">
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-        <h2 style={{ margin: 0 }}>Staff roster ({staff.length})</h2>
-        {isAdmin && toInvite.length > 0 && (
-          <form action={inviteStaff}>
-            <button className="btn primary small" type="submit">Invite {plural(toInvite.length, "person")}</button>
-          </form>
-        )}
+        <h2 style={{ margin: 0 }}>Staff roster <span className="muted">({active.length})</span></h2>
+        <div className="row" style={{ gap: 8 }}>
+          {isAdmin && toInvite.length > 0 && (
+            <form action={inviteStaff}>
+              <button className="btn primary small" type="submit">Invite {plural(toInvite.length, "person")}</button>
+            </form>
+          )}
+          <details className="add">
+            <summary className="btn small">+ Add person</summary>
+            <div className="card pop">
+              <form action={saveStaffMember} className="form-grid">
+                <div className="field"><label htmlFor="new-name">Full name</label><input id="new-name" name="name" type="text" required /></div>
+                <div className="field"><label htmlFor="new-email">Email</label><input id="new-email" name="email" type="email" /></div>
+                <div className="field"><label htmlFor="new-phone">Phone</label><input id="new-phone" name="phone" type="text" /></div>
+                <button className="btn primary small" type="submit">Add</button>
+              </form>
+            </div>
+          </details>
+        </div>
       </div>
+      {removed && <div className="notice good" style={{ marginTop: 10 }}>{removed} was removed.</div>}
       {isAdmin && (toInvite.length > 0 || noEmail.length > 0) && (
         <p className="small muted">
           {toInvite.length > 0 && <>Each gets an email with a link to request time off. </>}
           {noEmail.length > 0 && <>{noEmail.map((m) => m.name).join(", ")} {noEmail.length === 1 ? "needs" : "need"} an email first.</>}
         </p>
       )}
-      <table>
+      <table className="roster">
         <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Next time off</th>{isAdmin && <th>Sign-in</th>}<th></th></tr></thead>
-        <tbody>
-          {staff.map((m) => {
-            const next = requests.filter((r) => r.staffName === m.name && r.end >= now).sort((a, b) => a.start.localeCompare(b.start))[0];
-            const u = login(m.email);
-            return (
-              <tr key={m.id} id={`staff-${m.id}`} className={edit === m.id ? "row-focus" : undefined}>
-                <td><b>{m.name}</b>{!m.active && <> <span className="pill">Inactive</span></>}</td>
-                <td className="small">{m.email ?? <span className="muted">–</span>}</td>
-                <td className="small">{m.phone ?? <span className="muted">–</span>}</td>
-                <td className="small">{next ? fmtRange(next.start, next.end) : <span className="muted">–</span>}</td>
-                {isAdmin && (
-                  <td>
-                    {!m.email ? <span className="small muted">Needs email</span> : u?.active === false ? (
-                      <span className="pill">Paused</span>
-                    ) : (
-                      <div className="row" style={{ gap: 6 }}>
-                        {u?.invitedAt ? (
-                          <span className="pill approved" title={`Invited ${fmtDay(u.invitedAt.slice(0, 10), { month: "short", day: "numeric" })}`}>Invited</span>
-                        ) : <span className="small muted">Not invited</span>}
-                        <form action={inviteStaff}>
-                          <input type="hidden" name="id" value={m.id} />
-                          <button className="btn ghost small" type="submit">{u?.invitedAt ? "Resend" : "Invite"}</button>
-                        </form>
-                      </div>
-                    )}
-                  </td>
-                )}
-                <td>
-                  <details open={edit === m.id}>
-                    <summary className="btn small">Edit</summary>
-                    <StaffForm member={m} />
-                  </details>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
+        <tbody>{active.map(row)}</tbody>
       </table>
-      <details className="add section">
-        <summary className="btn">+ Add a person</summary>
-        <StaffForm />
-      </details>
+      {inactive.length > 0 && (
+        <details className="past" open={inactive.some((m) => m.id === edit)}>
+          <summary className="small">Inactive ({inactive.length})</summary>
+          <table className="roster">
+            <tbody>{inactive.map(row)}</tbody>
+          </table>
+        </details>
+      )}
     </div>
   );
 }
 
-function StaffForm({ member }: { member?: { id: string; name: string; email?: string; phone?: string; active: boolean } }) {
-  return (
-    <form action={saveStaffMember} style={{ marginTop: 10, minWidth: 280 }}>
-      {member && <input type="hidden" name="id" value={member.id} />}
-      <div className="form-grid">
-        <div className="field"><label>Full name</label><input name="name" type="text" required defaultValue={member?.name} /></div>
-        <div className="field"><label>Email</label><input name="email" type="email" defaultValue={member?.email} /></div>
-        <div className="field"><label>Phone</label><input name="phone" type="text" defaultValue={member?.phone} /></div>
-        <div className="field">
-          <label>Status</label>
-          <select name="active" defaultValue={member?.active === false ? "off" : "on"}><option value="on">Active</option><option value="off">Inactive</option></select>
-        </div>
-      </div>
-      <button className="btn primary small" type="submit">{member ? "Save" : "Add"}</button>
-    </form>
-  );
-}
-
-function HolidaysTab({ holidays, now }: { holidays: { date: string; name: string }[]; now: string }) {
+function HolidaysTab({ holidays, now, plan }: { holidays: { date: string; name: string }[]; now: string; plan: string }) {
+  const planHas = holidays.some((h) => h.date.startsWith(plan));
   const upcoming = holidays.filter((h) => h.date >= now);
   const past = holidays.filter((h) => h.date < now).reverse();
   const row = (h: { date: string; name: string }) => (
@@ -365,7 +417,15 @@ function HolidaysTab({ holidays, now }: { holidays: { date: string; name: string
   return (
     <div className="grid grid-2">
       <div className="card table-wrap">
-        <h2>Holidays</h2>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <h2 style={{ margin: 0 }}>Holidays</h2>
+          {!planHas && (
+            <form action={addYearHolidays}>
+              <input type="hidden" name="year" value={plan} />
+              <button className="btn primary small" type="submit">Add {plan} US holidays</button>
+            </form>
+          )}
+        </div>
         <table>
           <tbody>
             {upcoming.length ? upcoming.map(row) : <tr><td className="empty">No upcoming holidays. Add next year&apos;s.</td></tr>}

@@ -1,11 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { roleOf } from "@/lib/pages";
 import { redirect } from "next/navigation";
 import { requirePage } from "@/lib/access";
 import { newId, store } from "@/lib/store";
-import { addDays, dayCount, isMine, isYmd, notifyManagers, notifyRequester, today } from "@/lib/timeOff";
-import { getSettings } from "@/lib/settings";
+import { addDays, dayCount, isMine, isYmd, notifyManagers, notifyRequester, today, usHolidays } from "@/lib/timeOff";
+import { getSettings, patchTimeOffSettings } from "@/lib/settings";
 import { sendInvite } from "@/lib/signInEmail";
 import { stopSheetSync } from "@/lib/timeOffSheetSync";
 import type { AppUser, StaffMember, TimeOffRequest, TimeOffType } from "@/lib/types";
@@ -156,15 +157,67 @@ export async function saveStaffMember(form: FormData) {
   if (!name) throw new Error("Enter a name.");
   const email = clean(form.get("email"), 120).toLowerCase();
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("That email doesn't look right.");
+  const s = await store();
+  const id = clean(form.get("id"), 80);
+  const existing = id ? (await s.listStaff()).find((m) => m.id === id) : undefined;
   const member: StaffMember = {
-    id: clean(form.get("id"), 80) || newId(),
+    id: existing?.id ?? newId(),
     name,
     email: email || undefined,
     phone: clean(form.get("phone"), 30) || undefined,
-    active: form.get("active") !== "off",
+    active: form.get("active") ? form.get("active") !== "off" : existing?.active ?? true,
   };
-  await (await store()).saveStaff(member);
+  await s.saveStaff(member);
+  // Adding someone back undoes an earlier Remove.
+  const removed = (await getSettings()).timeOff.removedStaff ?? [];
+  if (removed.includes(name.toLowerCase())) await patchTimeOffSettings({ removedStaff: removed.filter((n) => n !== name.toLowerCase()) });
   refresh();
+  redirect(`/time-off/manage?tab=staff`);
+}
+
+/** Adds the US federal holidays for a year. Leaves any holiday already on that date alone. */
+export async function addYearHolidays(form: FormData) {
+  await requirePage("time-off-manage");
+  const year = Number(clean(form.get("year"), 4));
+  if (!(year >= 2020 && year <= 2100)) throw new Error("Pick a year.");
+  const s = await store();
+  const have = new Set((await s.listHolidays()).map((h) => h.date));
+  for (const h of usHolidays(year)) if (!have.has(h.date)) await s.saveHoliday(h);
+  refresh();
+  redirect(`/time-off/manage?tab=holidays`);
+}
+
+/** Moves a roster person between active and inactive. */
+export async function setStaffActive(form: FormData) {
+  await requirePage("time-off-manage");
+  const s = await store();
+  const member = (await s.listStaff()).find((m) => m.id === clean(form.get("id"), 80));
+  if (!member) return;
+  await s.saveStaff({ ...member, active: form.get("active") === "on" });
+  refresh();
+  redirect(`/time-off/manage?tab=staff`);
+}
+
+/**
+ * Takes a person off the roster for good, and their Floor staff sign-in with it. Their past
+ * requests stay so the totals still add up. The sheet copy won't bring them back.
+ */
+export async function removeStaffMember(form: FormData) {
+  await requirePage("time-off-manage");
+  const s = await store();
+  const member = (await s.listStaff()).find((m) => m.id === clean(form.get("id"), 80));
+  if (!member) return;
+  await s.deleteStaff(member.id);
+  if (member.email) {
+    const login = await s.getUser(member.email);
+    if (login && roleOf(login) === "floor") await s.deleteUser(login.email);
+  }
+  const settings = await getSettings();
+  const removed = new Set(settings.timeOff.removedStaff ?? []);
+  removed.add(member.name.trim().toLowerCase());
+  await patchTimeOffSettings({ removedStaff: [...removed] });
+  refresh();
+  redirect(`/time-off/manage?tab=staff&removed=${encodeURIComponent(member.name)}`);
 }
 
 /** Admins only: let a roster person sign in as Staff (sees only the external Time Off calendar). */
@@ -180,7 +233,7 @@ export async function allowSignIn(form: FormData) {
     await s.saveUser({
       email: member.email,
       name: member.name.split(" ")[0],
-      role: "staff",
+      role: "floor",
       pages: ["time-off"],
       menus: [],
       active: true,
@@ -210,7 +263,7 @@ export async function inviteStaff(form: FormData) {
     if (existing && !existing.active && !id) continue; // paused on purpose
     const user: AppUser = existing
       ? { ...existing, active: true }
-      : { email, name: m.name.split(" ")[0], role: "staff", pages: ["time-off"], menus: [], active: true, createdAt: new Date().toISOString() };
+      : { email, name: m.name.split(" ")[0], role: "floor", pages: ["time-off"], menus: [], active: true, createdAt: new Date().toISOString() };
     const pages = user.role === "admin" ? [] : user.pages ?? [];
     const ok = await sendInvite({
       email,
