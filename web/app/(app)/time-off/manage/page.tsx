@@ -8,7 +8,7 @@ import {
 import { TIME_OFF_STATUS_LABEL, type TimeOffRequest } from "@/lib/types";
 import { getSettings } from "@/lib/settings";
 import {
-  addYearHolidays, decideRequest, importFromSheets, inviteStaff, removeHoliday, removeStaffMember, saveHoliday, saveStaffMember, setStaffActive,
+  decideRequest, importFromSheets, inviteStaff, removeStaffMember, saveStaffMember, setStaffActive,
 } from "../actions";
 import { store } from "@/lib/store";
 
@@ -19,7 +19,6 @@ const TABS = [
   { key: "upcoming", label: "Upcoming" },
   { key: "totals", label: "Totals" },
   { key: "staff", label: "Staff" },
-  { key: "holidays", label: "Holidays" },
 ] as const;
 
 const first = (name: string) => {
@@ -29,7 +28,7 @@ const first = (name: string) => {
 const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w === "person" ? "people" : `${w}s`}`;
 
 // The manager view (was the "INTERNAL SF Floor Staff Time-Off" sheet): names, approvals,
-// totals per person, holidays and the roster.
+// totals per person and the roster. Holidays show on its calendar, worked out automatically.
 export default async function TimeOffManagerPage({
   searchParams,
 }: {
@@ -132,8 +131,7 @@ export default async function TimeOffManagerPage({
       {tab === "upcoming" && <UpcomingTab now={now} requests={requests} />}
       {tab === "totals" && <TotalsTab requests={requests} staff={staff} year={sp.year && /^\d{4}$/.test(sp.year) ? sp.year : planYear(now)} plan={planYear(now)} month={month} />}
       {tab === "staff" && <StaffTab isAdmin={isAdmin} staff={staff} requests={approved} now={now} edit={sp.edit} confirm={sp.confirm} removed={sp.removed} />}
-      {tab === "holidays" && <HolidaysTab holidays={holidays} now={now} plan={planYear(now)} />}
-      {tab === "import" && isAdmin && <ImportTab imported={sp.imported} counts={{ requests: requests.filter((r) => r.source === "sheet").length, holidays: holidays.length, staff: staff.length }} />}
+      {tab === "import" && isAdmin && <ImportTab imported={sp.imported} counts={{ requests: requests.filter((r) => r.source === "sheet").length, staff: staff.length }} />}
     </>
   );
 }
@@ -398,68 +396,19 @@ async function StaffTab({ isAdmin, staff, requests, now, edit, confirm, removed 
   );
 }
 
-function HolidaysTab({ holidays, now, plan }: { holidays: { date: string; name: string }[]; now: string; plan: string }) {
-  const planHas = holidays.some((h) => h.date.startsWith(plan));
-  const upcoming = holidays.filter((h) => h.date >= now);
-  const past = holidays.filter((h) => h.date < now).reverse();
-  const row = (h: { date: string; name: string }) => (
-    <tr key={h.date}>
-      <td>{fmtDay(h.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</td>
-      <td><b>{h.name}</b></td>
-      <td>
-        <form action={removeHoliday}>
-          <input type="hidden" name="date" value={h.date} />
-          <button className="btn ghost small danger" type="submit">Remove</button>
-        </form>
-      </td>
-    </tr>
-  );
-  return (
-    <div className="grid grid-2">
-      <div className="card table-wrap">
-        <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ margin: 0 }}>Holidays</h2>
-          {!planHas && (
-            <form action={addYearHolidays}>
-              <input type="hidden" name="year" value={plan} />
-              <button className="btn primary small" type="submit">Add {plan} US holidays</button>
-            </form>
-          )}
-        </div>
-        <table>
-          <tbody>
-            {upcoming.length ? upcoming.map(row) : <tr><td className="empty">No upcoming holidays. Add next year&apos;s.</td></tr>}
-          </tbody>
-        </table>
-        {past.length > 0 && (
-          <details className="past"><summary className="small">Past ({past.length})</summary><table><tbody>{past.map(row)}</tbody></table></details>
-        )}
-      </div>
-      <div className="card">
-        <h2>Add a holiday</h2>
-        <form action={saveHoliday}>
-          <div className="field"><label htmlFor="h-date">Date</label><input id="h-date" name="date" type="date" required /></div>
-          <div className="field"><label htmlFor="h-name">Name</label><input id="h-name" name="name" type="text" required placeholder="e.g. New Year's Day" /></div>
-          <button className="btn primary" type="submit">Add holiday</button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function ImportTab({ imported, counts }: { imported?: string; counts: { requests: number; holidays: number; staff: number } }) {
+function ImportTab({ imported, counts }: { imported?: string; counts: { requests: number; staff: number } }) {
   const [r, h, s] = (imported ?? "").split("-");
   return (
     <div className="card" style={{ maxWidth: 640 }}>
       <h2>Bring in the old sheets</h2>
-      {imported && <div className="notice good">Imported {plural(Number(r), "request")}, {plural(Number(h), "holiday")} and {plural(Number(s), "person")}.</div>}
+      {imported && <div className="notice good">Imported {plural(Number(r), "request")}, {plural(Number(s), "person")}.</div>}
       <p className="muted">
         A one-time move from the INTERNAL SF Floor Staff Time-Off sheet. Upload the <b>time-off-import.json</b> file from the project
         folder. After this, the app is the source of record and the sheet and Google Form can be retired.
       </p>
       <p className="small muted">
         Running it again replaces the earlier imported requests. Requests made in the app are never touched. Right now the app has{" "}
-        {plural(counts.requests, "imported request")}, {plural(counts.holidays, "holiday")} and {plural(counts.staff, "person")} on the roster.
+        {plural(counts.requests, "imported request")}, {plural(counts.staff, "person")} on the roster.
       </p>
       <form action={importFromSheets}>
         <input type="file" name="file" accept="application/json,.json" required />

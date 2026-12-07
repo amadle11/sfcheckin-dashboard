@@ -17,7 +17,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const month = parseMonth(sp.month);
   const now = today();
-  const [{ requests, holidays }, settings, access] = await Promise.all([loadTimeOff(), getSettings(), getAccess()]);
+  const [{ requests }, settings, access] = await Promise.all([loadTimeOff(), getSettings(), getAccess()]);
   const manager = !!access?.can("time-off-manage");
   const types = settings.timeOff.types;
   const weeks = monthWeeks(month);
@@ -25,7 +25,6 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
   const chips: Record<string, DayChip[]> = {};
   for (const day of weeks.flat()) {
     const list: DayChip[] = [];
-    for (const h of holidays) if (h.date === day) list.push({ kind: "holiday", label: h.name });
     for (const r of requests) {
       if (!covers(r, day)) continue;
       if (isMine(user, r)) {
@@ -43,7 +42,6 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
   const past = mine.filter((r) => r.end < now).sort((a, b) => b.start.localeCompare(a.start)).slice(0, 8);
   const thisYear = now.slice(0, 4);
   const usedThisYear = mine.filter((r) => r.status === "approved" && r.start.startsWith(thisYear)).reduce((n, r) => n + r.days, 0);
-  const nextHoliday = holidays.find((h) => h.date >= now);
 
   return (
     <>
@@ -79,7 +77,6 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
             <span><i className="chip out" /> Not available</span>
             <span><i className="chip mine" /> Your time off</span>
             <span><i className="chip pending" /> Your request, waiting</span>
-            <span><i className="chip holiday" /> Holiday</span>
           </div>
         </div>
 
@@ -152,13 +149,6 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
             )}
           </div>
 
-          {nextHoliday && (
-            <div className="card next-holiday">
-              <div className="label">Next holiday</div>
-              <div className="nh-name">{nextHoliday.name}</div>
-              <div className="muted">{fmtDay(nextHoliday.date, { weekday: "long", month: "long", day: "numeric" })}</div>
-            </div>
-          )}
         </div>
       </div>
     </>

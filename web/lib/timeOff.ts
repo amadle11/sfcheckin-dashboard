@@ -6,7 +6,7 @@ import { sendMail } from "./notify";
 import { getSettings } from "./settings";
 
 // Time off for floor staff. This replaces the two sheets:
-//  - "SF Time-Off Calendar" (what staff see: taken days without names, plus holidays)
+//  - "SF Time-Off Calendar" (what staff see: taken days without names)
 //  - "INTERNAL SF Floor Staff Time-Off" (the manager view: names, approvals, totals)
 
 const TZ = "America/New_York";
@@ -93,10 +93,14 @@ export interface TimeOffData {
 
 export async function loadTimeOff(): Promise<TimeOffData> {
   const s = await store();
-  const [requests, holidays, staff] = await Promise.all([s.listTimeOff(), s.listHolidays(), s.listStaff()]);
+  const [requests, staff] = await Promise.all([s.listTimeOff(), s.listStaff()]);
+  // Holidays are worked out from the US federal calendar, so every year is always there with
+  // nothing to keep up. Only the manager view shows them.
+  const y = Number(today().slice(0, 4));
+  const holidays = [y - 1, y, y + 1, y + 2].flatMap(usHolidays);
   return {
     requests: requests.sort((a, b) => a.start.localeCompare(b.start) || a.staffName.localeCompare(b.staffName)),
-    holidays: holidays.sort((a, b) => a.date.localeCompare(b.date)),
+    holidays,
     staff: staff.sort((a, b) => a.name.localeCompare(b.name)),
   };
 }

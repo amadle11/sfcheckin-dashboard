@@ -5,7 +5,7 @@ import { roleOf } from "@/lib/pages";
 import { redirect } from "next/navigation";
 import { requirePage } from "@/lib/access";
 import { newId, store } from "@/lib/store";
-import { addDays, dayCount, isMine, isYmd, notifyManagers, notifyRequester, today, usHolidays } from "@/lib/timeOff";
+import { addDays, dayCount, isMine, isYmd, notifyManagers, notifyRequester, today } from "@/lib/timeOff";
 import { getSettings, patchTimeOffSettings } from "@/lib/settings";
 import { sendInvite } from "@/lib/signInEmail";
 import { stopSheetSync } from "@/lib/timeOffSheetSync";
@@ -136,21 +136,6 @@ export async function addForStaff(form: FormData) {
   redirect(`/time-off/manage?month=${start.slice(0, 7)}`);
 }
 
-export async function saveHoliday(form: FormData) {
-  await requirePage("time-off-manage");
-  const date = clean(form.get("date"), 10);
-  const name = clean(form.get("name"), 80);
-  if (!isYmd(date) || !name) throw new Error("Enter a date and a name.");
-  await (await store()).saveHoliday({ date, name });
-  refresh();
-}
-
-export async function removeHoliday(form: FormData) {
-  await requirePage("time-off-manage");
-  await (await store()).deleteHoliday(clean(form.get("date"), 10));
-  refresh();
-}
-
 export async function saveStaffMember(form: FormData) {
   await requirePage("time-off-manage");
   const name = clean(form.get("name"), 80);
@@ -173,18 +158,6 @@ export async function saveStaffMember(form: FormData) {
   if (removed.includes(name.toLowerCase())) await patchTimeOffSettings({ removedStaff: removed.filter((n) => n !== name.toLowerCase()) });
   refresh();
   redirect(`/time-off/manage?tab=staff`);
-}
-
-/** Adds the US federal holidays for a year. Leaves any holiday already on that date alone. */
-export async function addYearHolidays(form: FormData) {
-  await requirePage("time-off-manage");
-  const year = Number(clean(form.get("year"), 4));
-  if (!(year >= 2020 && year <= 2100)) throw new Error("Pick a year.");
-  const s = await store();
-  const have = new Set((await s.listHolidays()).map((h) => h.date));
-  for (const h of usHolidays(year)) if (!have.has(h.date)) await s.saveHoliday(h);
-  refresh();
-  redirect(`/time-off/manage?tab=holidays`);
 }
 
 /** Moves a roster person between active and inactive. */
@@ -356,12 +329,7 @@ export async function importFromSheets(form: FormData) {
     requests++;
   }
 
-  let holidays = 0;
-  for (const h of data.holidays ?? []) {
-    if (!isYmd(h.date) || !h.name) continue;
-    await s.saveHoliday({ date: h.date, name: h.name.replace(/^HOLIDAY:\s*/i, "").trim() });
-    holidays++;
-  }
+  const holidays = 0; // holidays are worked out automatically now
 
   refresh();
   redirect(`/time-off/manage?tab=import&imported=${requests}-${holidays}-${staff}&month=${today().slice(0, 7)}`);
