@@ -83,11 +83,13 @@ def main():
 
     # Every membership type in ABC with member counts (to confirm which are Athletics).
     tabs["ath_types"] = table(q(client, f"""
-        SELECT IFNULL(membership_type,'(blank)') AS membership_type, COUNT(*) AS members,
-          COUNTIF(COALESCE(is_active, LOWER(member_status)='active')) AS active,
-          COUNTIF(sign_date BETWEEN @start AND @end) AS signed_in_window,
-          {MATCH.replace('m.', '')} AS counted_as_athletics
-        FROM {M} GROUP BY membership_type ORDER BY members DESC""", start, end))
+        SELECT IFNULL(m.membership_type,'(blank)') AS membership_type, members, active, signed_in_window,
+          {MATCH} AS counted_as_athletics
+        FROM (SELECT membership_type, COUNT(*) AS members,
+                COUNTIF(COALESCE(is_active, LOWER(member_status)='active')) AS active,
+                COUNTIF(sign_date BETWEEN @start AND @end) AS signed_in_window
+              FROM {M} GROUP BY membership_type) m
+        ORDER BY members DESC""", start, end))
 
     # Roster: one row per Athletics member, with check-ins in the window by month.
     ath = f"""ath AS (
