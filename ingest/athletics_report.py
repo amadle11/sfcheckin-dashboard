@@ -21,13 +21,27 @@ from google.cloud import bigquery
 
 sys.path.insert(0, os.path.dirname(__file__))
 from abc_to_bigquery import CLUB_TZ, bq_client, fetch_pages  # noqa: E402
-from gf_unique_members import sheet_session  # noqa: E402
 
 TYPES = ["ATHLETICS", "COMP - ATHLETICS", "EMP - ATHLETICS"]
 M = "`sigfit.checkInData.members`"
 RAW = "`sigfit.checkInData.checkins_raw`"
 SNAP = "`sigfit.checkInData.members_daily`"
 MATCH = "(UPPER(IFNULL(m.membership_type,'')) IN UNNEST(@types) OR STRPOS(LOWER(IFNULL(m.membership_type,'')), 'athletic') > 0)"
+
+
+def sheet_session():
+    from google.auth.transport.requests import AuthorizedSession
+    from google.oauth2 import service_account
+    info = json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"])
+    creds = service_account.Credentials.from_service_account_info(
+        info, scopes=["https://www.googleapis.com/auth/spreadsheets"])
+    sess = AuthorizedSession(creds)
+    base = f"https://sheets.googleapis.com/v4/spreadsheets/{os.environ['OUT_SHEET_ID']}"
+    meta = sess.get(base, params={"fields": "sheets.properties.title"}, timeout=60)
+    if meta.status_code in (403, 404):
+        sys.exit("Can't open the output sheet. Share it (Editor) with the service account.")
+    meta.raise_for_status()
+    return sess, base, meta
 
 
 def q(client, sql, start, end):
@@ -73,7 +87,7 @@ def main():
           COUNTIF(COALESCE(is_active, LOWER(member_status)='active')) AS active,
           COUNTIF(sign_date BETWEEN @start AND @end) AS signed_in_window,
           {MATCH.replace('m.', '')} AS counted_as_athletics
-        FROM {M} GROUP BY 1 ORDER BY members DESC""", start, end))
+        FROM {M} GROUP BY membership_type ORDER BY members DESC""", start, end))
 
     # Roster: one row per Athletics member, with check-ins in the window by month.
     ath = f"""ath AS (
@@ -87,15 +101,15 @@ def main():
     roster = q(client, f"""
         WITH {ath},
         c AS (SELECT member_id, COUNT(*) AS n,
-                COUNTIF(EXTRACT(MONTH FROM checkin_date)=9) AS sep, COUNTIF(EXTRACT(MONTH FROM checkin_date)=10) AS oct,
-                COUNTIF(EXTRACT(MONTH FROM checkin_date)=11) AS nov, COUNTIF(EXTRACT(MONTH FROM checkin_date)=12) AS dec,
+                COUNTIF(EXTRACT(MONTH FROM checkin_date)=9) AS m09, COUNTIF(EXTRACT(MONTH FROM checkin_date)=10) AS m10,
+                COUNTIF(EXTRACT(MONTH FROM checkin_date)=11) AS m11, COUNTIF(EXTRACT(MONTH FROM checkin_date)=12) AS m12,
                 COUNT(DISTINCT checkin_date) AS days, MAX(checkin_date) AS last_in_window
               FROM ci GROUP BY member_id)
         SELECT ath.member_id, name, membership_type, member_status, join_status, active, term, managed_type, renewal_type,
           entry_source, sign_date, begin_date, since_date, expiration_date, created_date, is_past_due, age,
           first_checkin_date, last_checkin_date, total_checkins,
           IFNULL(c.n,0) AS checkins_window, IFNULL(c.days,0) AS days_window,
-          IFNULL(c.sep,0) AS sep, IFNULL(c.oct,0) AS oct, IFNULL(c.nov,0) AS nov, IFNULL(c.dec,0) AS dec, c.last_in_window
+          IFNULL(c.m09,0) AS sep, IFNULL(c.m10,0) AS oct, IFNULL(c.m11,0) AS nov, IFNULL(c.m12,0) AS dec_mtd, c.last_in_window
         FROM ath LEFT JOIN c USING (member_id)
         ORDER BY checkins_window DESC, name""", start, end)
     print(f"Athletics members in table: {len(roster)}")
