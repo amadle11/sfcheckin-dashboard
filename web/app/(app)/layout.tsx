@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import AppShell, { type ShellGroup } from "@/components/AppShell";
 import { getAccess, homeFor } from "@/lib/access";
 import { SECTIONS, ROLE_LABEL } from "@/lib/pages";
+import { isDev } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       user={{ name: user.name, email: user.email, role: ROLE_LABEL[user.role] ?? user.role }}
       home={homeFor(access)}
       soonCount={soon}
+      dev={isDev()}
       signOut={devMode ? undefined : signOut}
     >
       {children}

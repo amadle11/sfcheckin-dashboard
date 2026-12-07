@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { signIn } from "@/auth";
 import { mailEnabled } from "@/lib/notify";
 import { getCurrentUser } from "@/lib/access";
+import { isDev } from "@/lib/env";
 
 export const metadata = { title: "Sign in · Signature Fitness" };
 
@@ -13,6 +14,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
     <div className="center-page signin-bg">
       <div className="signin-card">
         <img src="/sfLogo.png" alt="Signature Fitness" />
+        {isDev() && <span className="env-pill">Dev copy</span>}
         <div className="rule" />
         {sent ? (
           <>

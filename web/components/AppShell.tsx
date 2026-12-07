@@ -58,12 +58,14 @@ function useIndicator(nav: React.RefObject<HTMLElement | null>, deps: unknown[])
   return box;
 }
 
-export default function AppShell({ groups, user, home, soonCount, signOut, children }: {
+export default function AppShell({ groups, user, home, soonCount, signOut, dev, children }: {
   groups: ShellGroup[];
   user: { name: string; email: string; role: string };
   home: string;
   soonCount: number;
   signOut?: () => Promise<void>;
+  /** The dev copy: shows a "Dev" pill so it's never mistaken for the live app. */
+  dev?: boolean;
   children: React.ReactNode;
 }) {
   const { path, group: activeGroup, item: activeItem } = useActive(groups);
@@ -156,6 +158,7 @@ export default function AppShell({ groups, user, home, soonCount, signOut, child
             {activeGroup && activeGroup.items.length > 1 && <><span>{activeGroup.label}</span><i>/</i></>}
             <b>{title}</b>
           </div>
+          {dev && <span className="env-pill" title="Test copy. Changes here never touch the live app.">Dev</span>}
           <div className="user" ref={menuRef}>
             <button type="button" className="user-btn" aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu((m) => !m)}>
               <span className="avatar-sm">{initial}</span>
