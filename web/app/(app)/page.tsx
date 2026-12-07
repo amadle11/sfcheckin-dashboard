@@ -9,7 +9,6 @@ import { byPriority, canView, isOpen } from "@/lib/projects";
 import { dailyCounts, recentCounts, yearToDate } from "@/lib/bigquery";
 import { memberSummary } from "@/lib/members";
 import { athleticsSummary, isConfigured } from "@/lib/athletics";
-import { addDays, covers, loadTimeOff, overlaps, today } from "@/lib/timeOff";
 import { rangeDates, shortDate } from "@/lib/dates";
 import { Kpi, DataError, pct, n } from "@/components/Kpi";
 import { Trend } from "@/components/Charts";
@@ -39,7 +38,6 @@ export default async function Overview() {
 
       {can("checkin") && <Suspense fallback={<SkeletonRow title="Check-In" />}><CheckInRow /></Suspense>}
       {can("athletics") && <Suspense fallback={<SkeletonRow title="Athletics" />}><AthleticsRow settings={settings} /></Suspense>}
-      {can("time-off-manage") && <Suspense fallback={<SkeletonRow title="Time Off" />}><TimeOffRow /></Suspense>}
       {can("projects") && <Suspense fallback={<SkeletonRow title="Priority projects" />}><ProjectsRow user={user} /></Suspense>}
 
       {soon.length > 0 && (
@@ -121,25 +119,6 @@ async function AthleticsRow({ settings }: { settings: AppSettings }) {
           <Kpi label="Not in this week" value={n(Math.max(0, s.active - s.in7))} />
         </div>
       )}
-    </Row>
-  );
-}
-
-async function TimeOffRow() {
-  const { requests } = await loadTimeOff();
-  const now = today();
-  const approved = requests.filter((r) => r.status === "approved");
-  const pending = requests.filter((r) => r.status === "pending");
-  const outToday = approved.filter((r) => covers(r, now));
-  const outWeek = new Set(approved.filter((r) => overlaps(r, now, addDays(now, 6))).map((r) => r.staffName));
-  return (
-    <Row title="Time Off" href="/time-off/manage">
-      <div className="grid grid-4">
-        <Kpi label="Waiting for approval" value={n(pending.length)} accent={pending.length > 0} href="/time-off/manage" />
-        <Kpi label="Out today" value={n(outToday.length)} note={outToday.map((r) => r.staffName.split(" ")[0]).join(", ") || "Everyone in"} />
-        <Kpi label="Out next 7 days" value={n(outWeek.size)} />
-        <Kpi label={`Days approved ${now.slice(0, 4)}`} value={n(approved.filter((r) => r.start.startsWith(now.slice(0, 4))).reduce((s, r) => s + r.days, 0))} />
-      </div>
     </Row>
   );
 }
