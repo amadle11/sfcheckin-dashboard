@@ -200,7 +200,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </form>
           </div>
           <p className="small muted" style={{ marginBottom: 0 }}>
-            Holidays and roster: <Link href="/time-off/manage?tab=holidays">Time Off</Link>.
+            Roster: <Link href="/time-off/manage?tab=staff">Time Off › Staff</Link>.
           </p>
         </div>
 

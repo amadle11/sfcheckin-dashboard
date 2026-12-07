@@ -6,12 +6,12 @@ import { dayCount, isYmd } from "./timeOff";
 import type { AppSettings, TimeOffRequest } from "./types";
 
 // Until the team switches over, the old "INTERNAL SF Floor Staff Time-Off" sheet is still
-// where requests land. This copies it into the app (requests, holidays, roster) every time
+// where requests land. This copies it into the app (requests and roster) every time
 // the hourly job runs. It never touches requests made in the app, and a sheet request that
 // a manager already decided in the app keeps the app's decision. It turns itself off the
 // first time someone enters time off in the app (see stopSheetSync).
 
-const RANGES = ["'Form Responses 1'!A:J", "Holidays!A:B", "Resources!A:C"];
+const RANGES = ["'Form Responses 1'!A:J", "Resources!A:C"];
 
 /** "12/3/2026" or "03/13/2026" → "2026-12-03". */
 function ymd(v: string): string | null {
@@ -72,7 +72,7 @@ export async function syncFromSheet(settings?: AppSettings): Promise<SheetSyncRe
   const st = settings ?? (await getSettings());
   const id = st.timeOff.sheetSyncId?.trim();
   if (!id) throw new Error("No sheet is set on Settings › Time off.");
-  const [responses, holidayRows, resourceRows] = await readSheet(id);
+  const [responses, resourceRows] = await readSheet(id);
   const s = await store();
 
   // Roster first, so new requests can pick up emails. Only fills gaps; edits in the app win.
@@ -150,17 +150,7 @@ export async function syncFromSheet(settings?: AppSettings): Promise<SheetSyncRe
     removed++;
   }
 
-  // Holidays: add or rename; never deletes ones added in the app.
-  const holidaysNow = new Map((await s.listHolidays()).map((h) => [h.date, h.name]));
-  let holidays = 0;
-  for (const row of holidayRows.slice(1)) {
-    const date = ymd(row[0] ?? "");
-    const name = (row[1] ?? "").replace(/^HOLIDAY:\s*/i, "").trim();
-    if (!date || !name || holidaysNow.get(date) === name) continue;
-    await s.saveHoliday({ date, name });
-    holidays++;
-  }
-
+  const holidays = 0; // worked out automatically, not copied
   return { added, updated, removed, holidays, people };
 }
 
