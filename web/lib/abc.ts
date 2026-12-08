@@ -79,7 +79,7 @@ export async function checkinsForDay(day: string, maxPages = 20): Promise<AbcChe
 interface AbcMember {
   memberId?: string;
   personal?: Record<string, unknown> & { firstName?: string; lastName?: string };
-  agreement?: { membershipType?: string; signDate?: string };
+  agreement?: { membershipType?: string; signDate?: string; sinceDate?: string };
 }
 
 
@@ -144,7 +144,7 @@ export async function contactsFor(
   return out;
 }
 
-/** Members ABC added or changed in the last `hours`, narrowed to Athletics ones who signed on or after `from`. */
+/** Members ABC added or changed in the last `hours`, narrowed to Athletics ones who became members on or after `from`. */
 export async function recentAthleticsSignups(a: AthleticsSettings, from: string, hours = 36): Promise<NewMember[]> {
   if (!abcConfigured()) return [];
   const end = new Date();
@@ -164,7 +164,9 @@ export async function recentAthleticsSignups(a: AthleticsSettings, from: string,
   for (const m of members) {
     const type = m.agreement?.membershipType ?? "";
     const signDate = dateOnly(m.agreement?.signDate);
-    if (!m.memberId || !signDate || signDate < from || !isAthleticsType(type, a)) continue;
+    // A renewal or a new prepaid block moves signDate too; only count people who became members since `from`.
+    const since = dateOnly(m.agreement?.sinceDate) ?? signDate;
+    if (!m.memberId || !signDate || signDate < from || (since && since < from) || !isAthleticsType(type, a)) continue;
     const name = `${m.personal?.firstName ?? ""} ${m.personal?.lastName ?? ""}`.trim() || "Unknown";
     out.set(m.memberId, { memberId: m.memberId, name, type, signDate, ...contactOf(m) });
   }
