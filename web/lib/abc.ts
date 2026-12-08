@@ -1,6 +1,6 @@
 import "server-only";
 import type { AthleticsSettings } from "./types";
-import type { NewMember } from "./athletics";
+import { isRenewal, type NewMember } from "./athletics";
 
 // Reads straight from the ABC API, so new Athletics signups can be caught within the hour
 // without waiting for the BigQuery import. Needs ABC_APP_ID and ABC_APP_KEY (Secret Manager,
@@ -144,7 +144,7 @@ export async function contactsFor(
   return out;
 }
 
-/** Members ABC added or changed in the last `hours`, narrowed to Athletics ones who became members on or after `from`. */
+/** Members ABC added or changed in the last `hours`, narrowed to Athletics agreements signed on or after `from` (new members and renewals). */
 export async function recentAthleticsSignups(a: AthleticsSettings, from: string, hours = 36): Promise<NewMember[]> {
   if (!abcConfigured()) return [];
   const end = new Date();
@@ -164,12 +164,11 @@ export async function recentAthleticsSignups(a: AthleticsSettings, from: string,
   for (const m of members) {
     const type = m.agreement?.membershipType ?? "";
     const signDate = dateOnly(m.agreement?.signDate);
-    // A renewal or a new prepaid block moves signDate too; only count people who became members since `from`.
-    const since = dateOnly(m.agreement?.sinceDate) ?? signDate;
-    if (!m.memberId || !signDate || signDate < from || (since && since < from) || !isAthleticsType(type, a)) continue;
+    if (!m.memberId || !signDate || signDate < from || !isAthleticsType(type, a)) continue;
+    const sinceDate = dateOnly(m.agreement?.sinceDate);
     const name = `${m.personal?.firstName ?? ""} ${m.personal?.lastName ?? ""}`.trim() || "Unknown";
-    out.set(m.memberId, { memberId: m.memberId, name, type, signDate, ...contactOf(m) });
+    out.set(m.memberId, { memberId: m.memberId, name, type, signDate, sinceDate, renewal: isRenewal(signDate, sinceDate), ...contactOf(m) });
   }
-  console.log(`[abc] recent members: ${members.length} changed, ${out.size} new Athletics`);
+  console.log(`[abc] recent members: ${members.length} changed, ${out.size} Athletics signups`);
   return [...out.values()];
 }
