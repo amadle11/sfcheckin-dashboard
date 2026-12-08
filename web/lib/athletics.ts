@@ -220,11 +220,15 @@ export interface NewMember {
   phone?: string;
 }
 
-/** Athletics members who signed on or after `from` (YYYY-MM-DD). Always skips the cache. */
+/**
+ * Athletics members who are new since `from` (YYYY-MM-DD): their agreement was signed on or after it
+ * AND ABC's "member since" date is on or after it. sign_date alone also moves when an existing member
+ * renews or buys another prepaid block, which isn't a new member. Always skips the cache.
+ */
 export async function athleticsJoinedSince(a: AthleticsSettings, from: string): Promise<NewMember[]> {
   const rows = await query(`
     WITH ${ATH}
     SELECT member_id, name, IFNULL(membership_type, '') AS type, FORMAT_DATE('%Y-%m-%d', sign_date) AS sign_date
-    FROM ath WHERE sign_date >= DATE(@from) ORDER BY sign_date, name`, { ...matchParams(a), from }, { fresh: true });
+    FROM ath WHERE sign_date >= DATE(@from) AND COALESCE(since_date, sign_date) >= DATE(@from) ORDER BY sign_date, name`, { ...matchParams(a), from }, { fresh: true });
   return rows.map((r) => ({ memberId: String(r.member_id), name: String(r.name || "Unknown"), type: String(r.type), signDate: day(r.sign_date) }));
 }
