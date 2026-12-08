@@ -8,7 +8,7 @@ import { athleticsJoinedSince, isConfigured, type NewMember } from "./athletics"
 
 // Emails the people on Settings › Athletics when someone new joins an Athletics membership.
 // Google Cloud Scheduler calls this every hour (and the ABC import after it runs); admins can also
-// run it from Settings. Each member is only ever emailed about once.
+// run it from Settings. Renewals are listed separately from new members. Each agreement is emailed about once.
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const fmtDay = (d: string | null) =>
@@ -36,9 +36,11 @@ export async function sendNewMemberAlerts(baseUrl?: string): Promise<AlertRun> {
     recentAthleticsSignups(a, from).catch((err) => { console.error("[athletics] ABC check failed", err); return []; }),
     s.listMemberAlerts(),
   ]);
-  const already = new Set(done.map((d) => d.memberId));
+  // One email per agreement: a member who renews later gets a renewal email, but never the same one twice.
+  const key = (m: { memberId: string; signDate: string | null }) => `${m.memberId}|${m.signDate ?? ""}`;
+  const already = new Set(done.map(key));
   const joined = new Map([...fromBq, ...fromAbc].map((m) => [m.memberId, m]));
-  const fresh = [...joined.values()].filter((m) => !already.has(m.memberId))
+  const fresh = [...joined.values()].filter((m) => !already.has(key(m)))
     .sort((x, y) => (x.signDate ?? "").localeCompare(y.signDate ?? "") || x.name.localeCompare(y.name));
   if (!fresh.length) return { sent: 0, names: [] };
 
@@ -105,27 +107,52 @@ const contactHtml = (m: NewMember, size = 15) => {
 const button = (href: string, label: string) =>
   href ? `<a href="${esc(href)}" style="display:inline-block;background:#ED1B2F;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:6px;letter-spacing:.04em">${esc(label)}</a>` : "";
 
-function single(m: NewMember, href: string) {
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const sinceNote = (m: NewMember) =>
+  m.renewal && m.sinceDate ? `Member since ${new Date(m.sinceDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", year: "numeric" })}` : "";
+
+export function single(m: NewMember, href: string) {
   const when = fmtDay(m.signDate);
+  const verb = m.renewal ? "Renewed" : "Joined";
+  const since = sinceNote(m);
+  const line = `${verb} Athletics${when ? ` on ${when}` : ""} · ${m.type}${since ? ` · ${since}` : ""}`;
   return {
-    subject: `New Athletics member: ${m.name}`,
-    text: `${m.name} joined Athletics${when ? ` on ${when}` : ""} (${m.type}).\n\n${contactText(m)}${href ? `\n\nOpen their page: ${href}` : ""}`,
-    html: wrap(m.name, `<p style="color:#555;line-height:1.5;margin:0 0 14px">Joined Athletics${when ? ` on ${esc(when)}` : ""} · ${esc(m.type)}</p><div style="margin:0 0 22px">${contactHtml(m, 16)}</div>${button(href, "OPEN MEMBER PAGE")}`),
+    subject: m.renewal ? `Athletics renewal: ${m.name}` : `New Athletics member: ${m.name}`,
+    text: `${m.name} ${verb.toLowerCase()} Athletics${when ? ` on ${when}` : ""} (${m.type}).${since ? ` ${since}.` : ""}\n\n${contactText(m)}${href ? `\n\nOpen their page: ${href}` : ""}`,
+    html: wrap(m.name, `${m.renewal ? tag("RENEWAL") : ""}<p style="color:#555;line-height:1.5;margin:0 0 14px">${esc(line)}</p><div style="margin:0 0 22px">${contactHtml(m, 16)}</div>${button(href, "OPEN MEMBER PAGE")}`),
   };
 }
 
-function digest(list: NewMember[], link: (m: NewMember) => string, root: string) {
-  const lines = list.map((m) => `- ${m.name}, ${fmtDay(m.signDate)} (${m.type})\n  ${contactText(m).replace(/\n/g, "\n  ")}${link(m) ? `\n  ${link(m)}` : ""}`).join("\n");
-  const rows = list
-    .map((m) => {
-      const href = link(m);
-      const name = href ? `<a href="${esc(href)}" style="color:#111;font-weight:700">${esc(m.name)}</a>` : `<b>${esc(m.name)}</b>`;
-      return `<tr><td style="padding:8px 0;border-bottom:1px solid #eee">${name}<div style="color:#8E8F90;font-size:12px">${esc(m.type)}</div>${contactHtml(m, 13)}</td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;color:#555;white-space:nowrap">${esc(fmtDay(m.signDate))}</td></tr>`;
-    })
-    .join("");
+const tag = (label: string) =>
+  `<div style="display:inline-block;background:#111;color:#fff;font-size:11px;font-weight:700;letter-spacing:.1em;padding:3px 8px;border-radius:4px;margin:0 0 10px">${esc(label)}</div>`;
+
+export function digest(list: NewMember[], link: (m: NewMember) => string, root: string) {
+  const joins = list.filter((m) => !m.renewal);
+  const renewals = list.filter((m) => m.renewal);
+  const title = [joins.length && plural(joins.length, "new Athletics member", "new Athletics members"), renewals.length && plural(renewals.length, "renewal", "renewals")]
+    .filter(Boolean).join(", ");
+
+  const textBlock = (heading: string, ms: NewMember[]) =>
+    ms.length
+      ? `${heading}\n${ms.map((m) => `- ${m.name}, ${fmtDay(m.signDate)} (${m.type})${sinceNote(m) ? ` · ${sinceNote(m)}` : ""}\n  ${contactText(m).replace(/\n/g, "\n  ")}${link(m) ? `\n  ${link(m)}` : ""}`).join("\n")}`
+      : "";
+  const rows = (ms: NewMember[]) =>
+    ms
+      .map((m) => {
+        const href = link(m);
+        const name = href ? `<a href="${esc(href)}" style="color:#111;font-weight:700">${esc(m.name)}</a>` : `<b>${esc(m.name)}</b>`;
+        const sub = [m.type, sinceNote(m)].filter(Boolean).join(" · ");
+        return `<tr><td style="padding:8px 0;border-bottom:1px solid #eee">${name}<div style="color:#8E8F90;font-size:12px">${esc(sub)}</div>${contactHtml(m, 13)}</td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;color:#555;white-space:nowrap;vertical-align:top">${esc(fmtDay(m.signDate))}</td></tr>`;
+      })
+      .join("");
+  const section = (heading: string, ms: NewMember[]) =>
+    ms.length
+      ? `<div style="font-size:12px;font-weight:700;letter-spacing:.1em;color:#ED1B2F;margin:18px 0 2px">${esc(heading)} · ${ms.length}</div><table style="width:100%;border-collapse:collapse">${rows(ms)}</table>`
+      : "";
+
   return {
-    subject: `${list.length} new Athletics members`,
-    text: `${list.length} people joined Athletics:\n\n${lines}`,
-    html: wrap(`${list.length} new Athletics members`, `<table style="width:100%;border-collapse:collapse;margin-bottom:22px">${rows}</table>${button(root ? `${root}/athletics` : "", "OPEN ATHLETICS")}`),
+    subject: title,
+    text: [textBlock("NEW MEMBERS", joins), textBlock("RENEWALS (already members)", renewals)].filter(Boolean).join("\n\n"),
+    html: wrap(title, `${section("NEW MEMBERS", joins)}${section("RENEWALS", renewals)}<div style="height:22px"></div>${button(root ? `${root}/athletics` : "", "OPEN ATHLETICS")}`),
   };
 }
