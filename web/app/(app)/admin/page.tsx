@@ -5,13 +5,15 @@ import { mailEnabled } from "@/lib/notify";
 import { GRANTABLE, ROLES, ROLE_LABEL, ROLE_ORDER, SECTIONS, roleOf, type PageKey } from "@/lib/pages";
 import type { AppUser } from "@/lib/types";
 import AccessPicker, { type PickerPage } from "@/components/AccessPicker";
+import { loadGf } from "@/lib/gf";
+import type { GfArea } from "@/lib/types";
 import { removeUser, saveUser } from "./actions";
 
 export const metadata = { title: "People · Signature Fitness" };
 
 const sectionLabel = (key: string) => SECTIONS.find((s) => s.key === key)?.label ?? key;
 
-function UserForm({ user, self, pages, canEmail }: { user?: AppUser; self?: boolean; pages: PickerPage[]; canEmail: boolean }) {
+function UserForm({ user, self, pages, canEmail, areas }: { user?: AppUser; self?: boolean; pages: PickerPage[]; canEmail: boolean; areas: GfArea[] }) {
   const role = user ? roleOf(user) : "floor";
   const granted = user ? [...grantedPages(user)] : ["time-off"];
   return (
@@ -31,6 +33,18 @@ function UserForm({ user, self, pages, canEmail }: { user?: AppUser; self?: bool
         </div>
       </div>
       <AccessPicker roles={ROLES} pages={pages} role={role} granted={granted} lockRole={self} />
+      {areas.length > 0 && (
+        <div className="field">
+          <input type="hidden" name="gfAreasField" value="1" />
+          <label>Group Fitness areas</label>
+          <div className="checks">
+            {areas.map((a) => (
+              <label key={a.id} className="inline"><input type="checkbox" name="gfAreas" value={a.id} defaultChecked={user?.gfAreas?.includes(a.id)} /> {a.name}</label>
+            ))}
+          </div>
+          <p className="small muted" style={{ margin: "6px 0 0" }}>Limits what they schedule and which numbers they see. None ticked means every area.</p>
+        </div>
+      )}
       <div className="row form-foot">
         {user && !self && (
           <label className="inline">
@@ -51,7 +65,8 @@ function UserForm({ user, self, pages, canEmail }: { user?: AppUser; self?: bool
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ done?: string; who?: string; error?: string; edit?: string }> }) {
   const me = await requirePage("admin");
   const sp = await searchParams;
-  const [users, settings, canEmail] = await Promise.all([(await store()).listUsers(), getSettings(), mailEnabled()]);
+  const [users, settings, canEmail, gf] = await Promise.all([(await store()).listUsers(), getSettings(), mailEnabled(), loadGf()]);
+  const areas = gf.areas.filter((a) => a.active);
   const pages: PickerPage[] = GRANTABLE.filter((p) => isEnabled(p, settings)).map((p) => ({
     key: p.key, label: p.label === "Time Off" ? (p.key === "time-off-manage" ? "Time Off · Manage" : "Time Off · Calendar") : p.label,
     section: sectionLabel(p.section), grants: p.grants,
@@ -75,7 +90,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           <summary className="btn primary">+ Add person</summary>
           <div className="card pop wide">
             <h3>New person</h3>
-            <UserForm pages={pages} canEmail={canEmail} />
+            <UserForm pages={pages} canEmail={canEmail} areas={areas} />
           </div>
         </details>
       </div>
@@ -89,7 +104,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           {groups.map((g) => (
             <tbody key={g.role}>
               <tr className="group-row"><th colSpan={5}>{g.role === "staff" ? "Staff" : ROLE_LABEL[g.role]}{g.role === "admin" ? "s" : ""} <span className="muted">{g.people.length}</span></th></tr>
-              {g.people.map((u) => <PersonRow key={u.email} u={u} me={me.email} pages={pages} canEmail={canEmail} />)}
+              {g.people.map((u) => <PersonRow key={u.email} u={u} me={me.email} pages={pages} canEmail={canEmail} areas={areas} />)}
             </tbody>
           ))}
         </table>
@@ -98,7 +113,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
         <details className="card table-wrap flush section paused-group">
           <summary>Paused <span className="muted">{paused.length}</span></summary>
           <table className="people">
-            <tbody>{paused.map((u) => <PersonRow key={u.email} u={u} me={me.email} pages={pages} canEmail={canEmail} />)}</tbody>
+            <tbody>{paused.map((u) => <PersonRow key={u.email} u={u} me={me.email} pages={pages} canEmail={canEmail} areas={areas} />)}</tbody>
           </table>
         </details>
       )}
@@ -106,7 +121,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   );
 }
 
-function PersonRow({ u, me, pages, canEmail }: { u: AppUser; me: string; pages: PickerPage[]; canEmail: boolean }) {
+function PersonRow({ u, me, pages, canEmail, areas }: { u: AppUser; me: string; pages: PickerPage[]; canEmail: boolean; areas: GfArea[] }) {
   const g = grantedPages(u);
   const role = roleOf(u);
   return (
@@ -117,6 +132,7 @@ function PersonRow({ u, me, pages, canEmail }: { u: AppUser; me: string; pages: 
         <div className="tags">
           {u.role === "admin" ? <span className="tag all">All pages</span> :
             pages.filter((p) => g.has(p.key as PageKey)).map((p) => <span key={p.key} className="tag">{p.label}</span>)}
+          {u.role !== "admin" && !!u.gfAreas?.length && areas.filter((a) => u.gfAreas!.includes(a.id)).map((a) => <span key={a.id} className="tag area">{a.name}</span>)}
         </div>
       </td>
       <td className="small">{u.active ? (u.invitedAt ? <span className="muted">Invited</span> : "Active") : <span className="pill">Paused</span>}</td>
@@ -125,7 +141,7 @@ function PersonRow({ u, me, pages, canEmail }: { u: AppUser; me: string; pages: 
           <summary className="btn small">Edit</summary>
           <div className="card pop wide">
             <h3>{u.name}</h3>
-            <UserForm user={u} self={u.email === me} pages={pages} canEmail={canEmail} />
+            <UserForm user={u} self={u.email === me} pages={pages} canEmail={canEmail} areas={areas} />
             {u.email !== me && (
               <form action={removeUser} className="remove">
                 <input type="hidden" name="email" value={u.email} />
