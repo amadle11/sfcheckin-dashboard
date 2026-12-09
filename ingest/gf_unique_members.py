@@ -191,13 +191,15 @@ def build(visits, names, statuses, member_keys, event_status, start, end):
         if d >= y0:
             p["y"] += 1
             p["y_" + t] += 1
-        if d >= q0:
+        if q0 <= d <= date(2026, 11, 30):
             p["q"] += 1
+            p["q_" + t] += 1
         p["last"] = max(p["last"], d.toordinal())
-    rows = [["name", "classes_2026", "yoga_2026", "pilates_2026", "sound_2026", "sculpt_2026", "classes_sep_nov_2026", "classes_since_may_2025", "last_class"]]
+    rows = [["name", "classes_2026", "yoga_2026", "pilates_2026", "sound_2026", "sculpt_2026", "classes_sep_nov_2026", "classes_since_may_2025", "last_class",
+             "yoga_sep_nov", "pilates_sep_nov", "sound_sep_nov", "sculpt_sep_nov"]]
     for mid, p in sorted(per.items(), key=lambda kv: (-kv[1]["y"], -kv[1]["all"])):
         rows.append([MEMBER_NAMES.get(mid, ""), p["y"], p["y_YOGA"], p["y_PILATES"], p["y_SOUND"], p["y_SCULPT"], p["q"], p["all"],
-                     date.fromordinal(p["last"]).isoformat()])
+                     date.fromordinal(p["last"]).isoformat(), p["q_YOGA"], p["q_PILATES"], p["q_SOUND"], p["q_SCULPT"]])
     tabs["members"] = rows
     return tabs
 
