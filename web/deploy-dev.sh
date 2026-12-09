@@ -109,10 +109,19 @@ gcloud run deploy "$SERVICE" --source web --region "$REGION" --quiet \
   --update-env-vars "APP_ENV=dev,STORE=firestore,FIRESTORE_DATABASE=$DB,BQ_PROJECT=$PROJECT,AUTH_TRUST_HOST=true,ADMIN_EMAILS=$ADMIN_EMAIL,AUTH_GOOGLE_ID=${CLIENT_ID:-not-set-yet}" \
   --update-secrets "$SECRETS"
 URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
-gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_URL=$URL,AUTH_URL=$URL" --quiet >/dev/null
+# Keep a custom domain (e.g. https://sigfitoperations.com) once APP_URL points at one; else use the run.app address.
+CUR_APP_URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format=json \
+  | python3 -c 'import json,sys
+env = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+print(next((e.get("value", "") for e in env if e["name"] == "APP_URL"), ""))' 2>/dev/null || true)
+case "$CUR_APP_URL" in
+  https://*.run.app|"") PUBLIC_URL="$URL" ;;
+  *) PUBLIC_URL="$CUR_APP_URL" ;;
+esac
+gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_URL=$PUBLIC_URL,AUTH_URL=$PUBLIC_URL" --quiet >/dev/null
 
 if [ "$NEW" = 0 ]; then
-  say "Done. Dev is updated: $URL"
+  say "Done. Dev is updated: $PUBLIC_URL"
   exit 0
 fi
 
@@ -126,5 +135,5 @@ Click the "Sig Fit Reporting" web client and ADD (keep the live ones):
 
 Save. It can take a few minutes to start working.
 EOF
-say "Then open $URL and sign in as $ADMIN_EMAIL."
+say "Then open $PUBLIC_URL and sign in as $ADMIN_EMAIL."
 echo "Dev starts empty. To fill it with a copy of the live data: bash web/deploy-dev.sh --copy-live"
