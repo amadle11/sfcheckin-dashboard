@@ -3,6 +3,7 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { store } from "./store";
 import { getSettings } from "./settings";
+import { isDev } from "./env";
 import { GRANTABLE, MODULES_REV, PAGES, pageByKey, type Page, type PageKey } from "./pages";
 import type { AppSettings, AppUser } from "./types";
 
@@ -19,6 +20,9 @@ const adminEmails = () =>
 export async function isAllowedEmail(email: string): Promise<boolean> {
   if (adminEmails().includes(email)) return true;
   const user = await (await store()).getUser(email);
+  // The dev copy holds a snapshot of live people, so it only lets admins in: someone removed
+  // on the live app must not keep a way in through dev.
+  if (isDev()) return !!user?.active && user.role === "admin";
   return !!user?.active;
 }
 
@@ -58,6 +62,7 @@ export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
     }
     return existing;
   }
+  if (isDev() && existing?.role !== "admin") return null;
   return existing?.active ? existing : null;
 });
 
