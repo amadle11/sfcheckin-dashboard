@@ -166,7 +166,13 @@ export async function setStaffActive(form: FormData) {
   const s = await store();
   const member = (await s.listStaff()).find((m) => m.id === clean(form.get("id"), 80));
   if (!member) return;
-  await s.saveStaff({ ...member, active: form.get("active") === "on" });
+  const active = form.get("active") === "on";
+  await s.saveStaff({ ...member, active });
+  // Inactive on the roster also pauses their Floor staff sign-in, effective on their next click.
+  if (member.email) {
+    const login = await s.getUser(member.email);
+    if (login && roleOf(login) === "floor" && login.active !== active) await s.saveUser({ ...login, active });
+  }
   refresh();
   redirect(`/time-off/manage?tab=staff`);
 }
