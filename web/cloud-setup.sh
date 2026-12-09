@@ -104,7 +104,16 @@ gcloud run deploy "$SERVICE" --source web --region "$REGION" --quiet \
   --update-env-vars "STORE=firestore,BQ_PROJECT=$PROJECT,AUTH_TRUST_HOST=true,ADMIN_EMAILS=$ADMIN_EMAIL,AUTH_GOOGLE_ID=${EXISTING_ID:-not-set-yet}" \
   --update-secrets "AUTH_SECRET=auth-secret:latest,AUTH_GOOGLE_SECRET=google-client-secret:latest$ABC_SECRETS"
 URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
-gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_URL=$URL,AUTH_URL=$URL" --quiet >/dev/null
+# Keep a custom domain (e.g. https://sigfitoperations.com) once APP_URL points at one; else use the run.app address.
+CUR_APP_URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format=json \
+  | python3 -c 'import json,sys
+env = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+print(next((e.get("value", "") for e in env if e["name"] == "APP_URL"), ""))' 2>/dev/null || true)
+case "$CUR_APP_URL" in
+  https://*.run.app|"") PUBLIC_URL="$URL" ;;
+  *) PUBLIC_URL="$CUR_APP_URL" ;;
+esac
+gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_URL=$PUBLIC_URL,AUTH_URL=$PUBLIC_URL" --quiet >/dev/null
 
 # Scheduled jobs: Cloud Scheduler calls the app with the key from Settings > Scheduled jobs.
 JOB_KEY=$(curl -fsS -H "Authorization: Bearer $(gcloud auth print-access-token)" \
@@ -129,7 +138,7 @@ else
 fi
 
 if [ -n "$EXISTING_ID" ] && [ "$EXISTING_ID" != "not-set-yet" ]; then
-  say "Done. The app is updated: $URL"
+  say "Done. The app is updated: $PUBLIC_URL"
   exit 0
 fi
 
@@ -154,6 +163,6 @@ gcloud run services update "$SERVICE" --region "$REGION" --quiet \
   --update-env-vars "AUTH_GOOGLE_ID=$CLIENT_ID" \
   --update-secrets "AUTH_GOOGLE_SECRET=google-client-secret:latest" >/dev/null
 
-say "All set. Open $URL and sign in as $ADMIN_EMAIL."
+say "All set. Open $PUBLIC_URL and sign in as $ADMIN_EMAIL."
 echo "If Google says the app isn't verified, that's expected for an internal app: click Continue."
 echo "Under Google Auth Platform > Audience, click 'Publish app' so staff outside your account can sign in."
