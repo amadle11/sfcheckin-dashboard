@@ -4,6 +4,7 @@ import { getSettings } from "@/lib/settings";
 import { loadGf } from "@/lib/gf";
 import { fmtDay, today } from "@/lib/timeOff";
 import type { GfArea, GfClassType, GfInstructor } from "@/lib/types";
+import PendingButton from "@/components/PendingButton";
 import { runImport, saveArea, saveClassType, saveGfSettings, saveInstructor } from "../actions";
 
 export const metadata = { title: "Group Fitness setup · Signature Fitness" };
@@ -52,12 +53,12 @@ export default async function GfSetupPage({ searchParams }: { searchParams: Prom
               adds what&apos;s new without doubles. The weekly template is replaced from today; past weeks keep what ran.
             </p>
             {gf.importResult && <p className="small"><b>Last copy:</b> {gf.importResult} {gf.importedAt && <span className="muted">({fmtDay(gf.importedAt.slice(0, 10), { month: "short", day: "numeric" })})</span>}</p>}
-            <form action={runImport}><button className="btn primary" type="submit">{empty ? "Copy from sheets" : "Copy again"}</button></form>
+            <form action={runImport}><PendingButton className="btn primary" pending="Copying… about 20 seconds">{empty ? "Copy from sheets" : "Copy again"}</PendingButton></form>
           </div>
           <form action={saveGfSettings} className="card">
             <h2>Settings</h2>
-            <div className="field"><label htmlFor="g-sheet">Group Fitness Numbers sheet</label><input id="g-sheet" name="sheetId" defaultValue={gf.sheetId} required /></div>
-            <div className="field"><label htmlFor="g-sum">Group Fitness Summary sheet (pay rates)</label><input id="g-sum" name="summarySheetId" defaultValue={gf.summarySheetId} required /></div>
+            <div className="field"><label htmlFor="g-sheet">Group Fitness Numbers sheet</label><input id="g-sheet" type="text" name="sheetId" defaultValue={gf.sheetId} required /></div>
+            <div className="field"><label htmlFor="g-sum">Group Fitness Summary sheet (pay rates)</label><input id="g-sum" type="text" name="summarySheetId" defaultValue={gf.summarySheetId} required /></div>
             <div className="field"><label htmlFor="g-weeks">Weeks ahead instructors see</label><input id="g-weeks" name="weeksAhead" type="number" min={1} max={26} defaultValue={gf.weeksAhead} /></div>
             <button className="btn" type="submit">Save</button>
           </form>
@@ -84,8 +85,8 @@ function InstructorForm({ i, areas }: { i?: GfInstructor; areas: GfArea[] }) {
     <form action={saveInstructor}>
       {i && <input type="hidden" name="id" value={i.id} />}
       <div className="form-grid two">
-        <div className="field"><label htmlFor={`i-name-${k}`}>Name</label><input id={`i-name-${k}`} name="name" defaultValue={i?.name} required maxLength={60} /></div>
-        <div className="field"><label htmlFor={`i-pay-${k}`}>Payroll name</label><input id={`i-pay-${k}`} name="payrollName" defaultValue={i?.payrollName} maxLength={80} placeholder="Last, First" /></div>
+        <div className="field"><label htmlFor={`i-name-${k}`}>Name</label><input id={`i-name-${k}`} type="text" name="name" defaultValue={i?.name} required maxLength={60} /></div>
+        <div className="field"><label htmlFor={`i-pay-${k}`}>Payroll name</label><input id={`i-pay-${k}`} type="text" name="payrollName" defaultValue={i?.payrollName} maxLength={80} placeholder="Last, First" /></div>
       </div>
       <div className="field">
         <label htmlFor={`i-email-${k}`}>Sign-in email</label>
@@ -155,14 +156,14 @@ function ClassForm({ t, areas }: { t?: GfClassType; areas: GfArea[] }) {
     <form action={saveClassType}>
       {t && <input type="hidden" name="id" value={t.id} />}
       <div className="form-grid two">
-        <div className="field"><label htmlFor={`c-name-${k}`}>Name</label><input id={`c-name-${k}`} name="name" defaultValue={t?.name} required maxLength={60} /></div>
+        <div className="field"><label htmlFor={`c-name-${k}`}>Name</label><input id={`c-name-${k}`} type="text" name="name" defaultValue={t?.name} required maxLength={60} /></div>
         <div className="field">
           <label htmlFor={`c-area-${k}`}>Area</label>
           <select id={`c-area-${k}`} name="areaId" defaultValue={t?.areaId ?? areas[0]?.id}>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
         </div>
       </div>
       <div className="form-grid two">
-        <div className="field"><label htmlFor={`c-group-${k}`}>Report as</label><input id={`c-group-${k}`} name="reportGroup" defaultValue={t?.reportGroup} maxLength={40} placeholder="Same as name" /></div>
+        <div className="field"><label htmlFor={`c-group-${k}`}>Report as</label><input id={`c-group-${k}`} type="text" name="reportGroup" defaultValue={t?.reportGroup} maxLength={40} placeholder="Same as name" /></div>
         <div className="field"><label htmlFor={`c-first-${k}`}>First class</label><input id={`c-first-${k}`} name="firstDate" type="date" defaultValue={t?.firstDate} /></div>
       </div>
       <div className="row form-foot">
@@ -220,13 +221,13 @@ function Areas({ areas }: { areas: GfArea[] }) {
       {areas.map((a) => (
         <form key={a.id} action={saveArea} className="row">
           <input type="hidden" name="id" value={a.id} />
-          <input name="name" defaultValue={a.name} required maxLength={40} aria-label="Area name" />
+          <input type="text" name="name" defaultValue={a.name} required maxLength={40} aria-label="Area name" />
           <label className="inline small"><input type="checkbox" name="active" value="off" defaultChecked={!a.active} /> Hidden</label>
           <button className="btn small" type="submit">Save</button>
         </form>
       ))}
       <form action={saveArea} className="row">
-        <input name="name" required maxLength={40} placeholder="New area, e.g. Boxing" aria-label="New area" />
+        <input type="text" name="name" required maxLength={40} placeholder="New area, e.g. Boxing" aria-label="New area" />
         <button className="btn primary small" type="submit">Add</button>
       </form>
     </div>

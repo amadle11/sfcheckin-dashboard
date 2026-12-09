@@ -170,11 +170,13 @@ async function readRanges(id: string, ranges: string[]): Promise<string[][][]> {
 }
 
 const KEEP_UPPER = new Set(["HIIT", "HYROX", "BLT", "LLC", "EOTO", "ABS", "TRX", "II", "III"]);
+const SPELLED: Record<string, string> = { CROSSFIT: "CrossFit" };
 /** "YOGA FLOW (OPEN LEVEL)" → "Yoga Flow (Open Level)"; keeps HIIT, HYROX and the like. */
 export function titleCase(v: string): string {
   return v.trim().replace(/\s+/g, " ").toLowerCase().replace(/[a-z0-9]+/g, (w) => {
     const up = w.toUpperCase();
     if (KEEP_UPPER.has(up)) return up;
+    if (SPELLED[up]) return SPELLED[up];
     return w[0].toUpperCase() + w.slice(1);
   });
 }
@@ -196,7 +198,8 @@ export async function importFromSheets(by: string): Promise<string> {
   const s = await store();
   const data = await loadGf();
   const now = new Date().toISOString();
-  const start = today();
+  // The first copy fills the whole current week; later copies change things from today on.
+  const start = data.slots.length ? today() : weekStart(today());
 
   const areaByName = new Map(data.areas.map((a) => [norm(a.name), a]));
   const typeByKey = new Map(data.types.map((t) => [`${t.areaId}|${norm(t.name)}`, t]));
@@ -230,6 +233,13 @@ export async function importFromSheets(by: string): Promise<string> {
 
       const typeName = titleCase(cls);
       let type = typeByKey.get(`${area.id}|${norm(typeName)}`);
+      if (type && type.name !== typeName && type.name.toLowerCase() === typeName.toLowerCase() && !touched.types.has(type.id)) {
+        // Same class, better spelling (e.g. Crossfit → CrossFit).
+        type = { ...type, name: typeName };
+        typeByKey.set(`${area.id}|${norm(typeName)}`, type);
+        await s.gfSave("gfClassTypes", type.id, type);
+        touched.types.add(type.id);
+      }
       if (!type) {
         type = { id: newId(), name: typeName, areaId: area.id, active: true };
         typeByKey.set(`${area.id}|${norm(typeName)}`, type);
