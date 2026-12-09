@@ -276,14 +276,15 @@ export async function importFromSheets(by: string): Promise<string> {
     savedInst.add(inst.id);
     await s.gfSave("gfInstructors", inst.id, inst);
   }
-  // The old template stops yesterday (or goes, if it never ran), the sheet's starts today.
+  // The sheet's template starts today and the old one stops yesterday (or goes, if it never
+  // ran). New first, so a copy cut short leaves doubles to re-run, never an empty week.
+  for (const slot of newSlots) await s.gfSave("gfSlots", slot.id, slot);
   const yesterday = addDays(start, -1);
   for (const old of data.slots) {
     if (old.to && old.to < start) continue;
     if (old.from >= start) await s.gfDelete("gfSlots", old.id);
     else await s.gfSave("gfSlots", old.id, { ...old, to: yesterday });
   }
-  for (const slot of newSlots) await s.gfSave("gfSlots", slot.id, slot);
 
   const added = [...savedInst].filter((id) => !data.instructors.some((i) => i.id === id)).length;
   const result = `${newSlots.length} weekly classes, ${savedInst.size} instructors (${added} new), ${touched.types.size} new class types${skipped ? `, ${skipped} rows skipped` : ""}.`;
