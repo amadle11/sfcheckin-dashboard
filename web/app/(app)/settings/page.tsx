@@ -50,7 +50,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     <label key={p.key} className="switch-row">
                       <input type="checkbox" name="on" value={p.key} defaultChecked={isEnabled(p, settings)} />
                       <span className="toggle" aria-hidden />
-                      <span>{p.key === "time-off" ? "Time Off · Calendar" : p.key === "time-off-manage" ? "Time Off · Manage" : p.label}</span>
+                      <span>{p.key === "time-off" ? "Floor Staff · Calendar" : p.key === "time-off-manage" ? "Floor Staff · Manage" : p.label}</span>
                     </label>
                   ))}
                 </fieldset>
@@ -200,7 +200,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </form>
           </div>
           <p className="small muted" style={{ marginBottom: 0 }}>
-            Roster: <Link href="/time-off/manage?tab=staff">Time Off › Staff</Link>.
+            Roster: <Link href="/time-off/manage?tab=staff">Floor Staff › Staff</Link>.
           </p>
         </div>
 

@@ -8,7 +8,7 @@ import { TIME_OFF_STATUS_LABEL } from "@/lib/types";
 import { getSettings } from "@/lib/settings";
 import { cancelRequest, requestTimeOff } from "./actions";
 
-export const metadata = { title: "Time Off · Signature Fitness" };
+export const metadata = { title: "Floor Staff · Signature Fitness" };
 
 // The staff calendar (was the "SF Time-Off Calendar" sheet). Other people's time off shows
 // as "Not available" with no names; your own shows as yours.
@@ -47,7 +47,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
     <>
       <div className="page-head">
         <div>
-          <h1>Time Off</h1>
+          <h1>Floor Staff</h1>
           <div className="muted">Not available means someone is already off that day</div>
         </div>
         {manager && (
