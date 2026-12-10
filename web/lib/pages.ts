@@ -54,7 +54,7 @@ export interface Page {
 }
 
 export const PAGES: Page[] = [
-  { key: "dashboard", label: "Home", href: "/", section: "dashboard", grants: "Home: Time Off summary and what's coming" },
+  { key: "dashboard", label: "Home", href: "/", section: "dashboard", grants: "Home: what's coming" },
   { key: "projects", label: "Projects", href: "/projects", section: "dashboard", grants: "View and add initiatives", hiddenByDefault: true },
 
   { key: "checkin", label: "Check-In", href: "/checkin", section: "reporting", grants: "All member check-ins", hiddenByDefault: true },
@@ -66,8 +66,8 @@ export const PAGES: Page[] = [
   { key: "sales", label: "Sales & Commissions", href: "/area/sales", section: "reporting", hiddenByDefault: true },
   { key: "juice-bar", label: "Juice Bar", href: "/area/juice-bar", section: "reporting", hiddenByDefault: true },
 
-  { key: "time-off-manage", label: "Time Off", href: "/time-off/manage", section: "operations", grants: "Manage: names, approvals, staff" },
-  { key: "time-off", label: "Time Off", href: "/time-off", section: "operations", grants: "Calendar: request days off" },
+  { key: "time-off-manage", label: "Floor Staff", href: "/time-off/manage", section: "operations", grants: "Manage: names, approvals, staff" },
+  { key: "time-off", label: "Floor Staff", href: "/time-off", section: "operations", grants: "Calendar: request days off" },
 
   { key: "admin", label: "People", href: "/admin", section: "admin", adminOnly: true },
   { key: "settings", label: "Settings", href: "/settings", section: "admin", adminOnly: true },

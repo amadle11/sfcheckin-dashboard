@@ -12,7 +12,7 @@ import {
 } from "../actions";
 import { store } from "@/lib/store";
 
-export const metadata = { title: "Time Off · Signature Fitness" };
+export const metadata = { title: "Floor Staff · Signature Fitness" };
 
 const TABS = [
   { key: "calendar", label: "Calendar" },
@@ -59,7 +59,7 @@ export default async function TimeOffManagerPage({
     <>
       <div className="page-head">
         <div>
-          <h1>Time Off</h1>
+          <h1>Floor Staff</h1>
           <div className="muted">Requests, approvals and staff</div>
         </div>
         <div className="row head-actions">
