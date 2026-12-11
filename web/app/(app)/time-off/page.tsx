@@ -10,8 +10,13 @@ import { cancelRequest, requestTimeOff } from "./actions";
 
 export const metadata = { title: "Floor Staff · Signature Fitness" };
 
-// The staff calendar (was the "SF Time-Off Calendar" sheet). Other people's time off shows
-// as "Not available" with no names; your own shows as yours.
+// The staff calendar (was the "SF Time-Off Calendar" sheet). Approved time off shows with
+// the person's first name and last initial, like the manager calendar (Natalia's ask, Dec 11);
+// your own shows as yours. Requests still waiting are only shown to the person who asked.
+const shortName = (name: string) => {
+  const [a, b] = name.trim().split(/\s+/);
+  return b ? `${a} ${b[0]}.` : a;
+};
 export default async function TimeOffPage({ searchParams }: { searchParams: Promise<{ month?: string; sent?: string; error?: string }> }) {
   const user = await requirePage("time-off");
   const sp = await searchParams;
@@ -31,7 +36,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
         if (r.status === "approved") list.push({ kind: "mine", label: `You: ${r.type}` });
         else if (r.status === "pending") list.push({ kind: "pending", label: "You: waiting", title: "Your request is waiting for approval" });
       } else if (r.status === "approved") {
-        list.push({ kind: "out", label: "Not available" });
+        list.push({ kind: "out", label: shortName(r.staffName), title: `${r.staffName} is off ${fmtRange(r.start, r.end)}` });
       }
     }
     chips[day] = list;
@@ -48,7 +53,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
       <div className="page-head">
         <div>
           <h1>Floor Staff</h1>
-          <div className="muted">Not available means someone is already off that day</div>
+          <div className="muted">Who is off each day, and your own requests</div>
         </div>
         {manager && (
           <ViewSwitch items={[
@@ -74,7 +79,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
             todayHref="?"
           />
           <div className="legend">
-            <span><i className="chip out" /> Not available</span>
+            <span><i className="chip out" /> Off that day</span>
             <span><i className="chip mine" /> Your time off</span>
             <span><i className="chip pending" /> Your request, waiting</span>
           </div>

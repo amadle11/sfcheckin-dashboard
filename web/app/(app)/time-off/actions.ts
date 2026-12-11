@@ -88,22 +88,41 @@ export async function cancelRequest(form: FormData) {
 export async function decideRequest(form: FormData) {
   const user = await requirePage("time-off-manage");
   const decision = clean(form.get("decision"), 20);
-  if (!["approved", "rejected", "pending", "cancelled"].includes(decision)) throw new Error("Unknown decision.");
+  const id = clean(form.get("id"), 80);
+  const fail = (msg: string): never => redirect(`/time-off/manage?error=${encodeURIComponent(msg)}`);
+  if (!["approved", "rejected", "pending", "cancelled"].includes(decision)) fail("Unknown decision. Reload the page and try again.");
   const s = await store();
-  const req = await s.getTimeOff(clean(form.get("id"), 80));
-  if (!req) throw new Error("That request no longer exists.");
+  let req: TimeOffRequest | null = null;
+  try {
+    req = await s.getTimeOff(id);
+  } catch (err) {
+    console.error(`[time-off] decide: couldn't read request ${id}`, err);
+  }
+  // The page can be out of date (e.g. the request changed since it loaded). Say so instead of crashing.
+  if (!req) return fail("That request changed or was removed since the page loaded. The page is refreshed, so please try again.");
   const next: TimeOffRequest = {
     ...req,
     status: decision as TimeOffRequest["status"],
     decidedAt: new Date().toISOString(),
-    decidedBy: user.name,
+    decidedBy: user.name || user.email,
     decisionNote: clean(form.get("decisionNote")) || undefined,
   };
-  if ((decision === "approved" || decision === "rejected") && (await notifyRequester(next))) {
-    next.notifiedAt = new Date().toISOString();
+  try {
+    await s.saveTimeOff(next);
+  } catch (err) {
+    console.error(`[time-off] decide: couldn't save request ${id}`, err);
+    fail("Couldn't save that decision. Please try again.");
   }
-  await s.saveTimeOff(next);
   refresh();
+  // The decision is saved first, so a problem with email never undoes or blocks it.
+  if (decision === "approved" || decision === "rejected") {
+    try {
+      if (await notifyRequester(next)) await s.saveTimeOff({ ...next, notifiedAt: new Date().toISOString() });
+    } catch (err) {
+      console.error(`[time-off] decide: saved ${id} but the email failed`, err);
+      fail(`Saved as ${decision}, but the email to ${next.staffName.split(" ")[0]} didn't go out.`);
+    }
+  }
 }
 
 /** A manager logs time off for someone (approved straight away, like typing it in the sheet). */
