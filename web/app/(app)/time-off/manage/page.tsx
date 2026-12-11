@@ -8,7 +8,7 @@ import {
 import { TIME_OFF_STATUS_LABEL, type TimeOffRequest } from "@/lib/types";
 import { getSettings } from "@/lib/settings";
 import {
-  decideRequest, importFromSheets, inviteStaff, removeStaffMember, saveStaffMember, setStaffActive,
+  approveRequest, decideRequest, importFromSheets, rejectRequest, inviteStaff, removeStaffMember, saveStaffMember, setStaffActive,
 } from "../actions";
 import { store } from "@/lib/store";
 
@@ -114,8 +114,8 @@ export default async function TimeOffManagerPage({
                 <form action={decideRequest} className="row actions">
                   <input type="hidden" name="id" value={r.id} />
                   <input name="decisionNote" type="text" maxLength={300} placeholder="Note to them (optional)" aria-label="Note to them" className="decision-note" />
-                  <button className="btn primary small" type="submit" name="decision" value="approved">Approve</button>
-                  <button className="btn small" type="submit" name="decision" value="rejected">Reject</button>
+                  <button className="btn primary small" type="submit" formAction={approveRequest}>Approve</button>
+                  <button className="btn small" type="submit" formAction={rejectRequest}>Reject</button>
                 </form>
               </div>
             );

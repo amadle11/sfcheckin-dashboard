@@ -85,6 +85,22 @@ export async function cancelRequest(form: FormData) {
 
 // ------------------------------------------------------------------ managers
 
+/**
+ * One action per button. A button's name/value isn't always sent with a server-action form
+ * (that dropped "approved" and broke Approve), so each button names its decision itself.
+ */
+export async function approveRequest(form: FormData) {
+  await requirePage("time-off-manage");
+  form.set("decision", "approved");
+  return decideRequest(form);
+}
+
+export async function rejectRequest(form: FormData) {
+  await requirePage("time-off-manage");
+  form.set("decision", "rejected");
+  return decideRequest(form);
+}
+
 export async function decideRequest(form: FormData) {
   const user = await requirePage("time-off-manage");
   const decision = clean(form.get("decision"), 20);
