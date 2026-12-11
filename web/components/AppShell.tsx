@@ -10,6 +10,7 @@ const GROUP_ICONS: Record<string, React.ReactNode> = {
   dashboard: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
   reporting: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   operations: <><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
+  groupfit: <><circle cx="12" cy="5" r="2" /><path d="M5 9.5 12 9l7 .5M12 9v5.5M8.5 21l3.5-6.5 3.5 6.5" /></>,
   admin: <path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z" />,
   soon: <path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" />,
 };
