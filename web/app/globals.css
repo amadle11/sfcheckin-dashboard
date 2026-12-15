@@ -1193,3 +1193,64 @@ a.hstat:hover .hs-go { transform: translateX(4px); color: #fff; }
 .ap-av { background: var(--sf-ink); }
 .hs-num.txt { white-space: nowrap; }
 @media (max-width: 900px) { .hero-compact .hs-num.txt { font-size: 28px; line-height: 1.43; } }
+
+/* Home v3: a calm landing page for everyone (Anthony, Dec 15: "things don't need to be this big") */
+.hero-home { margin-bottom: var(--s6); border-radius: 22px; }
+.hero-home .hero-inner { padding: 26px 30px 26px; }
+.hero-home .hero-title { font-size: clamp(32px, 3.4vw, 46px); line-height: 1; margin-top: 10px; max-width: none; }
+.hero-home .hero-mark { width: 220px; top: -10px; right: 3%; }
+.hero-line { margin: 10px 0 0; font-size: 15px; color: #c4c4cc; }
+.hero-compact .hero-title.sm { font-size: clamp(30px, 3vw, 40px); }
+.hero-compact .hs-num { font-size: 44px; margin: 4px 0 6px; }
+.hero-compact .hstat { padding: 14px 16px 12px; border-radius: 16px; }
+.hero-compact .hstats { margin-top: 18px; gap: 10px; }
+
+.areas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.area {
+  position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px 16px 14px; border-radius: 16px; text-decoration: none; color: inherit;
+  background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--border); animation: rise-in .55s var(--ease) both;
+  transition: transform .3s var(--ease), box-shadow .3s var(--ease);
+}
+.area:nth-child(2) { animation-delay: .04s; } .area:nth-child(3) { animation-delay: .08s; } .area:nth-child(4) { animation-delay: .12s; }
+.area:nth-child(5) { animation-delay: .16s; } .area:nth-child(6) { animation-delay: .2s; } .area:nth-child(n+7) { animation-delay: .24s; }
+.area > * { position: relative; }
+a.area:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover), inset 0 0 0 1px var(--border-strong); }
+a.area:active { transform: scale(.99); }
+.area-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.area-name { font-size: 14px; font-weight: 600; }
+.area-go { color: var(--faint); transition: transform .3s var(--ease), color .2s; }
+a.area:hover .area-go { color: var(--sf-red); transform: translateX(3px); }
+.area-tag { font-size: 11px; font-weight: 600; color: var(--muted); background: var(--hover); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.area-note { font-size: 13px; color: var(--muted); }
+.area.soon { background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
+.area.soon .area-name { color: #3f3f46; }
+.area-floor { grid-column: span 2; grid-row: span 2; gap: 10px; }
+.area-stat { font-size: 14px; color: var(--muted); }
+.area-stat b { font-family: var(--font-display); font-size: 34px; font-weight: 600; color: var(--text); margin-right: 4px; line-height: 1; font-variant-numeric: tabular-nums; }
+.area-people { display: flex; align-items: center; gap: 10px; font-size: 13px; min-height: 32px; min-width: 0; }
+.area-people .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.area-people .av { width: 28px; height: 28px; font-size: 10.5px; }
+.mini-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: auto; }
+.mw { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 10px; background: var(--sunk); box-shadow: inset 0 0 0 1px var(--line); }
+.mw i { font-style: normal; font-size: 10.5px; font-weight: 600; letter-spacing: .03em; color: var(--muted); text-transform: uppercase; }
+.mw b { font-family: var(--font-display); font-size: 20px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.mw.now { background: var(--sf-ink); box-shadow: none; }
+.mw.now i { color: #ff6b7a; } .mw.now b { color: #fff; }
+@media (max-width: 1100px) { .areas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  .hero-home { margin: -6px -8px var(--s5); }
+  .hero-home .hero-inner { padding: 20px 18px; }
+  .hero-home .hero-title { font-size: 32px; }
+  .hero-home .hero-mark { width: 150px; right: -20px; top: -6px; }
+  .hero-line { font-size: 14px; }
+  .areas { gap: 8px; }
+  .area { padding: 14px 12px 12px; }
+  .area-floor { grid-row: auto; }
+  .area-note { font-size: 12.5px; }
+  .area.soon .area-top { flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
+  .area.soon .area-tag { padding: 1px 7px; font-size: 10.5px; }
+  .mw i { font-size: 9.5px; }
+  .mw b { font-size: 17px; }
+  .hero-compact .hs-num, .hero-compact .hstats .hstat:first-child .hs-num { font-size: 32px; }
+  .hero-compact .hero-title.sm { font-size: 30px; }
+}
