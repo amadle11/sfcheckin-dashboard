@@ -106,13 +106,31 @@ function Clock({ initial }: { initial: string }) {
   return <span className="hero-clock" suppressHydrationWarning>{t}</span>;
 }
 
-export default function HomeHero({ greeting, firstName, dateLabel, time, line }: {
-  greeting: string;
-  firstName: string;
+export interface Off { name: string; short: string; type: string; back: string }
+
+/** Rotating ring of text around the brand mark (still under reduced motion). */
+function Badge() {
+  const txt = "SIGNATURE FITNESS • FLOOR STAFF • ";
+  return (
+    <span className="ob-badge" aria-hidden>
+      <svg viewBox="0 0 120 120">
+        <defs><path id="ob-ring" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0" /></defs>
+        <text><textPath href="#ob-ring" textLength="282" lengthAdjust="spacing">{txt}</textPath></text>
+      </svg>
+      <img src="/sfLogo-dark.png" alt="" />
+    </span>
+  );
+}
+
+/** Home: who on the floor team is off today and over the next week. Nothing else. */
+export default function HomeHero({ dateLabel, time, off, week, href, title }: {
   dateLabel: string;
   time: string;
-  /** One plain sentence on what's going on today. */
-  line?: string;
+  /** null when this person can't see floor staff time off. */
+  off: Off[] | null;
+  week: DayOut[];
+  href?: string;
+  title?: string;
 }) {
   const root = useRef<HTMLElement>(null);
 
@@ -125,30 +143,59 @@ export default function HomeHero({ greeting, firstName, dateLabel, time, line }:
       .then(([{ gsap }, { SplitText }]) => {
         if (!alive) return;
         gsap.registerPlugin(SplitText);
-        const h = el.querySelector(".hero-title");
+        const h = el.querySelector(".ob-title");
         const split = h ? new SplitText(h, { type: "words,chars", mask: "words" }) : null;
         const tl = gsap.timeline({ defaults: { ease: "power4.out" } });
-        tl.from(el.querySelectorAll(".hero-eyebrow"), { y: 8, opacity: 0, duration: 0.5 })
-          .from(split?.chars ?? [], { yPercent: 110, duration: 0.8, stagger: 0.014 }, 0.05)
-          .from(el.querySelectorAll(".hero-line"), { y: 8, opacity: 0, duration: 0.5 }, 0.35);
+        tl.from(el.querySelectorAll(".ob-top"), { y: 8, opacity: 0, duration: 0.5 })
+          .from(split?.chars ?? [], { yPercent: 105, duration: 0.9, stagger: 0.025 }, 0.05)
+          .from(el.querySelectorAll(".ob-count"), { scale: 0.6, opacity: 0, duration: 0.6 }, 0.35)
+          .from(el.querySelectorAll(".ob-row, .ob-day"), { y: 14, opacity: 0, duration: 0.6, stagger: 0.04 }, 0.4);
         undo = () => { tl.kill(); split?.revert(); };
       })
       .catch(() => undefined);
     return () => { alive = false; undo?.(); };
   }, []);
 
+  const none = off !== null && off.length === 0;
   return (
-    <section className="hero hero-home" ref={root} aria-label="Today">
+    <section className="ob" ref={root} aria-label="Floor staff off today">
       <DotField />
       <div className="hero-glow" aria-hidden />
-      <div className="hero-beam" aria-hidden />
-      <img className="hero-mark" src="/sfLogo-dark.png" alt="" aria-hidden />
-      <div className="hero-inner">
-        <div className="hero-eyebrow">
-          <span className="live-dot" aria-hidden />{dateLabel}<i aria-hidden>·</i><Clock initial={time} />
+      <div className="ob-inner">
+        <div className="ob-top">
+          <span className="hero-eyebrow"><span className="live-dot" aria-hidden />{dateLabel}<i aria-hidden>·</i><Clock initial={time} /></span>
+          {href && <a className="ob-pill" href={href}>Floor Staff <span aria-hidden>→</span></a>}
         </div>
-        <h1 className="hero-title">{`${greeting}, ${firstName}.`}</h1>
-        {line && <p className="hero-line">{line}</p>}
+        <div className="ob-head">
+          <h1 className="ob-title">{off === null ? (title ?? "Welcome") : none ? "Everyone's in" : "Off today"}</h1>
+          {off && off.length > 0 && <span className="ob-count" aria-label={`${off.length} people`}>{off.length}</span>}
+          <Badge />
+        </div>
+        {off && off.length > 0 && (
+          <ul className="ob-list">
+            {off.map((p) => (
+              <li key={p.name} className="ob-row">
+                <span className="ob-name">{p.short}</span>
+                <span className="ob-meta"><b>{p.type}</b><span>Back {p.back}</span></span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {none && <p className="ob-sub">No floor staff are off today.</p>}
+        {off && (
+          <div className="ob-week">
+            <div className="ob-label">Next 7 days</div>
+            <div className="ob-days">
+              {week.map((d) => (
+                <div key={d.date} className={`ob-day${d.people.length ? " has" : ""}`}>
+                  <span className="ob-dow">{d.dow} <i>{d.day}</i></span>
+                  <span className="ob-n">{d.people.length}</span>
+                  <span className="ob-who">{d.people.length ? d.people.slice(0, 3).map((p) => p.short).join(", ") + (d.people.length > 3 ? ` +${d.people.length - 3}` : "") : "All in"}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
