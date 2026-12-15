@@ -187,7 +187,7 @@ export default function HomeHero({ dateLabel, time, off, week, href, title }: {
             <div className="ob-label">Next 7 days</div>
             <div className="ob-days">
               {week.map((d) => (
-                <div key={d.date} className={`ob-day${d.people.length ? " has" : ""}`}>
+                <div key={d.date} className={`ob-day${d.people.length ? " has" : ""}`} title={d.people.map((p) => p.name).join(", ") || "All in"}>
                   <span className="ob-dow">{d.dow} <i>{d.day}</i></span>
                   <span className="ob-n">{d.people.length}</span>
                   <span className="ob-who">{d.people.length ? d.people.slice(0, 3).map((p) => p.short).join(", ") + (d.people.length > 3 ? ` +${d.people.length - 3}` : "") : "All in"}</span>
