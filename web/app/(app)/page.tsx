@@ -14,6 +14,8 @@ import { Kpi, DataError, pct, n } from "@/components/Kpi";
 import { Trend } from "@/components/Charts";
 import { ProjectCard } from "@/components/ItemBits";
 import type { AppSettings, AppUser } from "@/lib/types";
+import { addDays, covers, loadTimeOff, overlaps, today } from "@/lib/timeOff";
+import { BigStat } from "@/components/TimeOffBits";
 
 export const metadata = { title: "Home · Signature Fitness" };
 
@@ -36,6 +38,7 @@ export default async function Overview() {
         </div>
       </div>
 
+      {can("time-off-manage") && <Suspense fallback={<SkeletonRow title="Floor staff today" />}><FloorRow /></Suspense>}
       {can("checkin") && <Suspense fallback={<SkeletonRow title="Check-In" />}><CheckInRow /></Suspense>}
       {can("athletics") && <Suspense fallback={<SkeletonRow title="Athletics" />}><AthleticsRow settings={settings} /></Suspense>}
       {can("projects") && <Suspense fallback={<SkeletonRow title="Priority projects" />}><ProjectsRow user={user} /></Suspense>}
@@ -67,6 +70,38 @@ function Row({ title, href, children }: { title: string; href: string; children:
       </div>
       {children}
     </section>
+  );
+}
+
+const shortName = (name: string) => {
+  const [a, b] = name.trim().split(/\s+/);
+  return b ? `${a} ${b[0]}.` : a;
+};
+
+/** The three numbers a manager checks first: requests to decide, who's out today, who's out this week. */
+async function FloorRow() {
+  let data;
+  try {
+    data = await loadTimeOff();
+  } catch (err) {
+    console.error("[overview] floor staff", err);
+    return <Row title="Floor staff today" href="/time-off/manage"><DataError what="time off" /></Row>;
+  }
+  const now = today();
+  const live = data.requests.filter((r) => r.status === "approved" || r.status === "pending");
+  const pending = live.filter((r) => r.status === "pending");
+  const approved = live.filter((r) => r.status === "approved");
+  const outToday = [...new Set(approved.filter((r) => covers(r, now)).map((r) => shortName(r.staffName)))];
+  const outWeek = [...new Set(approved.filter((r) => overlaps(r, now, addDays(now, 6))).map((r) => shortName(r.staffName)))];
+  return (
+    <Row title="Floor staff today" href="/time-off/manage">
+      <div className="big-stats">
+        <BigStat label="Waiting for approval" value={pending.length} hot={pending.length > 0} href="/time-off/manage#approvals"
+          note={pending.length ? "Tap to review" : "All caught up"} />
+        <BigStat label="Out today" value={outToday.length} note={outToday.length ? outToday.join(", ") : "Everyone's in"} />
+        <BigStat label="Out next 7 days" value={outWeek.length} note={outWeek.length ? outWeek.join(", ") : "Nobody"} />
+      </div>
+    </Row>
   );
 }
 
