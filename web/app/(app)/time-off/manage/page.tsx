@@ -12,7 +12,9 @@ import {
 } from "../actions";
 import { store } from "@/lib/store";
 import { ConfirmButton, SubmitButton } from "@/components/FormBits";
-import { AllClear, BigStat } from "@/components/TimeOffBits";
+import { AllClear } from "@/components/TimeOffBits";
+import PageHero, { HeroStat } from "@/components/PageHero";
+import { Avatars } from "@/components/HomeHero";
 
 export const metadata = { title: "Floor Staff · Signature Fitness" };
 
@@ -59,31 +61,27 @@ export default async function TimeOffManagerPage({
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Floor Staff</h1>
-          <div className="muted">Requests, approvals and staff</div>
-        </div>
-        <div className="row head-actions">
-        <ViewSwitch items={[
+      <PageHero
+        eyebrow={<><span className="live-dot" aria-hidden />Requests, approvals and staff</>}
+        title="Floor Staff"
+        actions={<ViewSwitch items={[
           { href: `/time-off/manage?month=${month}`, label: "Manage", active: true },
           { href: `/time-off?month=${month}`, label: "Staff view", active: false },
-        ]} />
+        ]} />}
+      >
+        <div className="hstats">
+          <HeroStat label="Waiting for approval" value={pending.length} hot={pending.length > 0} href={pending.length ? "#approvals" : undefined}
+            foot={pending.length ? <Avatars people={[...new Set(pending.map((r) => r.staffName))].map((n) => ({ name: n, short: first(n) }))} tone="red" /> : <span className="hs-note">All caught up</span>} />
+          <HeroStat label="Out today" value={new Set(outToday.map((r) => r.staffName)).size}
+            foot={outToday.length ? <span className="hs-note strong">{[...new Set(outToday.map((r) => first(r.staffName)))].join(", ")}</span> : <span className="hs-note">Full team</span>} />
+          <HeroStat label="Out next 7 days" value={new Set(outWeek.map((r) => r.staffName)).size}
+            foot={outWeek.length ? <span className="hs-note strong">{[...new Set(outWeek.map((r) => first(r.staffName)))].join(", ")}</span> : <span className="hs-note">Nobody</span>} />
         </div>
-      </div>
+      </PageHero>
 
       {sp.error && <div className="notice" role="alert">{sp.error}</div>}
       {sp.invited && Number(sp.invited) > 0 && <div className="notice good">Sent {plural(Number(sp.invited), "invite")}.</div>}
       <Decided id={sp.decided} requests={requests} tab={tab} />
-
-      <div className="big-stats">
-        <BigStat label="Waiting for approval" value={pending.length} hot={pending.length > 0} href={pending.length ? "#approvals" : undefined}
-          note={pending.length ? "Oldest first" : "All caught up"} />
-        <BigStat label="Out today" value={new Set(outToday.map((r) => r.staffName)).size}
-          note={outToday.length ? [...new Set(outToday.map((r) => first(r.staffName)))].join(", ") : "Everyone's in"} />
-        <BigStat label="Out next 7 days" value={new Set(outWeek.map((r) => r.staffName)).size}
-          note={outWeek.length ? [...new Set(outWeek.map((r) => first(r.staffName)))].join(", ") : "Nobody"} />
-      </div>
 
       <section className="card section approvals" id="approvals" aria-labelledby="approvals-h">
         <div className="card-head">

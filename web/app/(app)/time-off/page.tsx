@@ -9,6 +9,7 @@ import { getSettings } from "@/lib/settings";
 import { cancelRequest, requestTimeOff } from "./actions";
 import { RequestForm, SubmitButton } from "@/components/FormBits";
 import { StatusSteps } from "@/components/TimeOffBits";
+import PageHero, { HeroStat } from "@/components/PageHero";
 
 export const metadata = { title: "Floor Staff · Signature Fitness" };
 
@@ -50,6 +51,8 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
   const thisYear = now.slice(0, 4);
   const usedThisYear = mine.filter((r) => r.status === "approved" && r.start.startsWith(thisYear)).reduce((n, r) => n + r.days, 0);
 
+  const nextOff = upcoming.find((r) => r.status === "approved");
+  const waitingMine = upcoming.filter((r) => r.status === "pending").length;
   const sent = sp.sent ? mine.find((r) => r.id === sp.sent) : undefined;
   const reqRow = (r: (typeof mine)[number], showCancel: boolean) => (
     <li key={r.id} className={`my-req ${r.status}${r.id === sp.sent ? " just-sent" : ""}`}>
@@ -73,18 +76,22 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Floor Staff</h1>
-          <div className="muted">Request days off and see who&apos;s off</div>
+      <PageHero
+        eyebrow={<><span className="live-dot" aria-hidden />Request days off and see who&apos;s off</>}
+        title="Floor Staff"
+        actions={manager ? <ViewSwitch items={[
+          { href: `/time-off/manage?month=${month}`, label: "Manage", active: false },
+          { href: `/time-off?month=${month}`, label: "Staff view", active: true },
+        ]} /> : undefined}
+      >
+        <div className="hstats">
+          <HeroStat label="Your next day off" value={nextOff ? fmtDay(nextOff.start, { month: "short", day: "numeric" }) : "None"}
+            foot={<span className="hs-note">{nextOff ? `${nextOff.type} · ${nextOff.days} day${nextOff.days === 1 ? "" : "s"}` : "Nothing approved coming up"}</span>} />
+          <HeroStat label="Waiting for approval" value={waitingMine} href={waitingMine ? "#your-requests" : undefined}
+            foot={<span className="hs-note">{waitingMine ? "A manager will decide soon" : "Nothing waiting"}</span>} />
+          <HeroStat label={`Days off in ${thisYear}`} value={usedThisYear} foot={<span className="hs-note">Approved</span>} />
         </div>
-        {manager && (
-          <ViewSwitch items={[
-            { href: `/time-off/manage?month=${month}`, label: "Manage", active: false },
-            { href: `/time-off?month=${month}`, label: "Staff view", active: true },
-          ]} />
-        )}
-      </div>
+      </PageHero>
 
       {sp.error && <div className="notice" role="alert">{sp.error}</div>}
       {sp.sent && (
