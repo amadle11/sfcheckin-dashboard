@@ -14,8 +14,9 @@ import { Kpi, DataError, pct, n } from "@/components/Kpi";
 import { Trend } from "@/components/Charts";
 import { ProjectCard } from "@/components/ItemBits";
 import type { AppSettings, AppUser } from "@/lib/types";
-import { addDays, covers, loadTimeOff, overlaps, today } from "@/lib/timeOff";
-import { BigStat } from "@/components/TimeOffBits";
+import { addDays, covers, fmtDay, fmtRange, loadTimeOff, today } from "@/lib/timeOff";
+import HomeHero, { Avatars, type DayOut, type Person } from "@/components/HomeHero";
+import type { TimeOffRequest } from "@/lib/types";
 
 export const metadata = { title: "Home · Signature Fitness" };
 
@@ -29,35 +30,132 @@ export default async function Overview() {
   const soon = COMING_SOON.filter((c) => { const p = pageByKey(c.key); return !p || !isEnabled(p, settings); });
   const date = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/New_York" });
 
+  const manage = can("time-off-manage");
+  const floor = manage ? await floorToday() : null;
+  const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "America/New_York" }));
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const time = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Home</h1>
-          <div className="muted">{date}</div>
-        </div>
-      </div>
+      <HomeHero
+        greeting={greeting}
+        firstName={user.name.split(" ")[0]}
+        dateLabel={date}
+        time={time}
+        manage={manage && !!floor}
+        waiting={floor?.waiting ?? []}
+        outToday={floor?.outToday ?? []}
+        week={floor?.week ?? []}
+      />
 
-      {can("time-off-manage") && <Suspense fallback={<SkeletonRow title="Floor staff today" />}><FloorRow /></Suspense>}
+      {floor && <WeekStrip week={floor.week} />}
+      {floor && floor.pending.length > 0 && <NeedsYou pending={floor.pending} />}
+
       {can("checkin") && <Suspense fallback={<SkeletonRow title="Check-In" />}><CheckInRow /></Suspense>}
       {can("athletics") && <Suspense fallback={<SkeletonRow title="Athletics" />}><AthleticsRow settings={settings} /></Suspense>}
       {can("projects") && <Suspense fallback={<SkeletonRow title="Priority projects" />}><ProjectsRow user={user} /></Suspense>}
 
       {soon.length > 0 && (
-        <section className="ov-row">
-          <div className="ov-head"><h2>What&apos;s coming</h2></div>
-          <div className="soon-grid">
-            {soon.map((c) => (
-              <div key={c.key} className="card soon-card">
-                <span className="soon-dot" aria-hidden />
+        <section className="ov-row roadmap">
+          <div className="ov-head"><h2>What&apos;s coming</h2><span className="ov-sub">Next in the app</span></div>
+          <div className="road-grid">
+            {soon.map((c, i) => (
+              <div key={c.key} className="road-card spot" style={{ "--i": i } as React.CSSProperties}>
+                <span className="road-n">{String(i + 1).padStart(2, "0")}</span>
                 <b>{c.label}</b>
-                <span className="muted small">{c.note}</span>
+                <span className="road-note">{c.note}</span>
+                <span className="road-tag">Planned</span>
               </div>
             ))}
           </div>
         </section>
       )}
     </>
+  );
+}
+
+const shortName = (name: string) => {
+  const [a, b] = name.trim().split(/\s+/);
+  return b ? `${a} ${b[0]}.` : a;
+};
+const person = (name: string): Person => ({ name, short: shortName(name) });
+
+/** Today's floor numbers for managers, worked out the same way as on Floor Staff › Manage. */
+async function floorToday() {
+  try {
+    const { requests } = await loadTimeOff();
+    const now = today();
+    const pending = requests.filter((r) => r.status === "pending").sort((a, b) => a.start.localeCompare(b.start));
+    const approved = requests.filter((r) => r.status === "approved");
+    const uniq = (rs: TimeOffRequest[]) => [...new Set(rs.map((r) => r.staffName))].map(person);
+    const week: DayOut[] = Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(now, i);
+      return {
+        date: d,
+        dow: fmtDay(d, { weekday: "short" }),
+        day: fmtDay(d, { day: "numeric" }),
+        today: i === 0,
+        people: uniq(approved.filter((r) => covers(r, d))),
+      };
+    });
+    return {
+      pending,
+      waiting: pending.map((r) => ({ ...person(r.staffName), when: fmtRange(r.start, r.end) })),
+      outToday: uniq(approved.filter((r) => covers(r, now))),
+      week,
+    };
+  } catch (err) {
+    console.error("[overview] floor staff", err);
+    return null;
+  }
+}
+
+/** The next seven days as columns: who's off each day, today first. */
+function WeekStrip({ week }: { week: DayOut[] }) {
+  return (
+    <section className="ov-row">
+      <div className="ov-head">
+        <h2>Who&apos;s off this week</h2>
+        <Link href="/time-off/manage" className="ov-link">Calendar <span aria-hidden>→</span></Link>
+      </div>
+      <div className="week">
+        {week.map((d, i) => (
+          <div key={d.date} className={`wk-day${d.today ? " today" : ""}${d.people.length ? "" : " clear"}`} style={{ "--i": i } as React.CSSProperties}>
+            <div className="wk-head"><span>{d.today ? "Today" : d.dow}</span><b>{d.day}</b></div>
+            {d.people.length === 0 ? (
+              <span className="wk-none">Full team</span>
+            ) : (
+              <ul>
+                {d.people.map((p) => <li key={p.name}><Avatars people={[p]} max={1} /><span>{p.short}</span></li>)}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Requests waiting, oldest dates first, each one tap from the approval card. */
+function NeedsYou({ pending }: { pending: TimeOffRequest[] }) {
+  return (
+    <section className="ov-row">
+      <div className="ov-head">
+        <h2>Needs you</h2>
+        <Link href="/time-off/manage#approvals" className="ov-link">Review all <span aria-hidden>→</span></Link>
+      </div>
+      <div className="needs">
+        {pending.slice(0, 4).map((r) => (
+          <Link key={r.id} href="/time-off/manage#approvals" className="need spot">
+            <Avatars people={[person(r.staffName)]} max={1} tone="red" />
+            <span className="need-who"><b>{r.staffName}</b><span>{r.type} · {r.days} day{r.days === 1 ? "" : "s"}</span></span>
+            <span className="need-when">{fmtRange(r.start, r.end)}</span>
+            <span className="need-go" aria-hidden>Review →</span>
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -70,38 +168,6 @@ function Row({ title, href, children }: { title: string; href: string; children:
       </div>
       {children}
     </section>
-  );
-}
-
-const shortName = (name: string) => {
-  const [a, b] = name.trim().split(/\s+/);
-  return b ? `${a} ${b[0]}.` : a;
-};
-
-/** The three numbers a manager checks first: requests to decide, who's out today, who's out this week. */
-async function FloorRow() {
-  let data;
-  try {
-    data = await loadTimeOff();
-  } catch (err) {
-    console.error("[overview] floor staff", err);
-    return <Row title="Floor staff today" href="/time-off/manage"><DataError what="time off" /></Row>;
-  }
-  const now = today();
-  const live = data.requests.filter((r) => r.status === "approved" || r.status === "pending");
-  const pending = live.filter((r) => r.status === "pending");
-  const approved = live.filter((r) => r.status === "approved");
-  const outToday = [...new Set(approved.filter((r) => covers(r, now)).map((r) => shortName(r.staffName)))];
-  const outWeek = [...new Set(approved.filter((r) => overlaps(r, now, addDays(now, 6))).map((r) => shortName(r.staffName)))];
-  return (
-    <Row title="Floor staff today" href="/time-off/manage">
-      <div className="big-stats">
-        <BigStat label="Waiting for approval" value={pending.length} hot={pending.length > 0} href="/time-off/manage#approvals"
-          note={pending.length ? "Tap to review" : "All caught up"} />
-        <BigStat label="Out today" value={outToday.length} note={outToday.length ? outToday.join(", ") : "Everyone's in"} />
-        <BigStat label="Out next 7 days" value={outWeek.length} note={outWeek.length ? outWeek.join(", ") : "Nobody"} />
-      </div>
-    </Row>
   );
 }
 
