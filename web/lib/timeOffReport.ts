@@ -70,7 +70,7 @@ export async function sendWeeklyReport(to: string[]): Promise<number> {
     `Upcoming approved time off:`,
     ...(upcoming.length ? upcoming.map((r) => `- ${r.staffName}, ${r.type}, ${fmtRange(r.start, r.end)} (${r.days})`) : ["- Nothing booked."]),
     ``,
-    link ? `Open Time Off: ${link}` : "",
+    link ? `Open Floor Staff: ${link}` : "",
   ].join("\n");
 
   const ok = await sendMail({ to, subject: `Weekly time-off report: ${open.length} open request${open.length === 1 ? "" : "s"}`, text, html });
