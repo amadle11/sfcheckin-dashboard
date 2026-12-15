@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 // Home's command-center hero. Everything is server data passed in; this file only adds motion:
@@ -107,21 +106,15 @@ function Clock({ initial }: { initial: string }) {
   return <span className="hero-clock" suppressHydrationWarning>{t}</span>;
 }
 
-export default function HomeHero({
-  greeting, firstName, dateLabel, time, manage, waiting, outToday, week,
-}: {
+export default function HomeHero({ greeting, firstName, dateLabel, time, line }: {
   greeting: string;
   firstName: string;
   dateLabel: string;
   time: string;
-  manage: boolean;
-  waiting: (Person & { when: string })[];
-  outToday: Person[];
-  week: DayOut[];
+  /** One plain sentence on what's going on today. */
+  line?: string;
 }) {
   const root = useRef<HTMLElement>(null);
-  const outWeek = [...new Map(week.flatMap((d) => d.people).map((p) => [p.name, p])).values()];
-  const peak = Math.max(1, ...week.map((d) => d.people.length));
 
   useEffect(() => {
     const el = root.current;
@@ -135,35 +128,17 @@ export default function HomeHero({
         const h = el.querySelector(".hero-title");
         const split = h ? new SplitText(h, { type: "words,chars", mask: "words" }) : null;
         const tl = gsap.timeline({ defaults: { ease: "power4.out" } });
-        tl.from(el.querySelectorAll(".hero-eyebrow"), { y: 10, opacity: 0, duration: 0.5 })
-          .from(split?.chars ?? [], { yPercent: 110, duration: 0.9, stagger: 0.018 }, 0.05)
-          .from(el.querySelectorAll(".hero-sum"), { y: 12, opacity: 0, duration: 0.6 }, 0.35)
-          .from(el.querySelectorAll(".hstat"), { y: 28, opacity: 0, duration: 0.8, stagger: 0.08 }, 0.4);
-        el.querySelectorAll<HTMLElement>("[data-n]").forEach((n, i) => {
-          const end = Number(n.dataset.n);
-          if (!end) return;
-          const s = { v: 0 };
-          n.textContent = "0";
-          gsap.to(s, { v: end, duration: 1.1, delay: 0.5 + i * 0.08, ease: "power3.out", onUpdate: () => { n.textContent = String(Math.round(s.v)); } });
-        });
+        tl.from(el.querySelectorAll(".hero-eyebrow"), { y: 8, opacity: 0, duration: 0.5 })
+          .from(split?.chars ?? [], { yPercent: 110, duration: 0.8, stagger: 0.014 }, 0.05)
+          .from(el.querySelectorAll(".hero-line"), { y: 8, opacity: 0, duration: 0.5 }, 0.35);
         undo = () => { tl.kill(); split?.revert(); };
       })
       .catch(() => undefined);
     return () => { alive = false; undo?.(); };
   }, []);
 
-  const parts: React.ReactNode[] = [];
-  if (manage) {
-    parts.push(waiting.length
-      ? <Link key="w" href="/time-off/manage#approvals" className="sum-chip hot">{waiting.length} request{waiting.length === 1 ? "" : "s"} waiting on you</Link>
-      : <span key="w" className="sum-chip ok">No requests waiting</span>);
-    parts.push(outToday.length
-      ? <span key="o" className="sum-chip">{outToday.map((p) => p.short).join(", ")} {outToday.length === 1 ? "is" : "are"} off today</span>
-      : <span key="o" className="sum-chip">Everyone&apos;s in today</span>);
-  }
-
   return (
-    <section className="hero" ref={root} aria-label="Today">
+    <section className="hero hero-home" ref={root} aria-label="Today">
       <DotField />
       <div className="hero-glow" aria-hidden />
       <div className="hero-beam" aria-hidden />
@@ -173,36 +148,7 @@ export default function HomeHero({
           <span className="live-dot" aria-hidden />{dateLabel}<i aria-hidden>·</i><Clock initial={time} />
         </div>
         <h1 className="hero-title">{`${greeting}, ${firstName}.`}</h1>
-        {parts.length > 0 && <p className="hero-sum">{parts}</p>}
-
-        {manage && (
-          <div className="hstats">
-            <Link href="/time-off/manage#approvals" className={`hstat${waiting.length ? " hot" : ""}`}>
-              <span className="hs-top"><span className="hs-label">Waiting for approval</span><span className="hs-go" aria-hidden>→</span></span>
-              <span className="hs-num" data-n={waiting.length}>{waiting.length}</span>
-              <span className="hs-foot">{waiting.length ? <Avatars people={[...new Map(waiting.map((p) => [p.name, p])).values()]} tone="red" /> : <span className="hs-note">All caught up</span>}</span>
-            </Link>
-            <div className="hstat">
-              <span className="hs-top"><span className="hs-label">Out today</span></span>
-              <span className="hs-num" data-n={outToday.length}>{outToday.length}</span>
-              <span className="hs-foot">{outToday.length ? <Avatars people={outToday} tone="light" /> : <span className="hs-note">Full team</span>}</span>
-            </div>
-            <div className="hstat">
-              <span className="hs-top"><span className="hs-label">Out next 7 days</span></span>
-              <span className="hs-num" data-n={outWeek.length}>{outWeek.length}</span>
-              <span className="hs-foot">
-                <span className="spark" aria-label={week.map((d) => `${d.dow} ${d.people.length}`).join(", ")}>
-                  {week.map((d, i) => (
-                    <span key={d.date} className={`sb${d.today ? " now" : ""}`} style={{ "--h": `${Math.max(8, (d.people.length / peak) * 100)}%`, "--i": i } as React.CSSProperties}>
-                      <i />
-                      <b>{d.dow.slice(0, 1)}</b>
-                    </span>
-                  ))}
-                </span>
-              </span>
-            </div>
-          </div>
-        )}
+        {line && <p className="hero-line">{line}</p>}
       </div>
     </section>
   );
