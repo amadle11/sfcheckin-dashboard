@@ -39,6 +39,11 @@ export interface Store {
   getSettings(): Promise<Partial<AppSettings> | null>;
   saveSettings(s: AppSettings): Promise<void>;
 
+  // Group Fitness: areas, class types, instructors, the weekly template and one-day changes.
+  gfList<T>(c: GfCollection): Promise<T[]>;
+  gfSave(c: GfCollection, id: string, value: object): Promise<void>;
+  gfDelete(c: GfCollection, id: string): Promise<void>;
+
   // One-time sign-in links (Auth.js email provider). The token is already hashed by Auth.js.
   createVerificationToken(t: VerificationToken): Promise<void>;
   useVerificationToken(identifier: string, token: string): Promise<VerificationToken | null>;
@@ -50,8 +55,10 @@ export interface VerificationToken {
   expires: string; // ISO
 }
 
+export type GfCollection = "gfAreas" | "gfClassTypes" | "gfInstructors" | "gfSlots" | "gfChanges";
 type Collection =
-  | "users" | "items" | "timeOff" | "holidays" | "staff" | "settings" | "verificationTokens" | "memberNotes" | "memberAlerts";
+  | "users" | "items" | "timeOff" | "holidays" | "staff" | "settings" | "verificationTokens" | "memberNotes" | "memberAlerts"
+  | GfCollection;
 const tokenKey = (identifier: string, token: string) => `${identifier}:${token}`.replace(/\//g, "_");
 
 export const newId = () => randomUUID();
@@ -124,6 +131,9 @@ class FileStore implements Store {
   saveMemberAlert(a: MemberAlert) { return this.put("memberAlerts", a.memberId, a); }
   getSettings() { return this.one<Partial<AppSettings>>("settings", "app"); }
   saveSettings(v: AppSettings) { return this.put("settings", "app", v); }
+  gfList<T>(c: GfCollection) { return this.all<T>(c); }
+  gfSave(c: GfCollection, id: string, value: object) { return this.put(c, id, value); }
+  gfDelete(c: GfCollection, id: string) { return this.del(c, id); }
 
   createVerificationToken(t: VerificationToken) { return this.put("verificationTokens", tokenKey(t.identifier, t.token), t); }
   async useVerificationToken(identifier: string, token: string) {
@@ -196,6 +206,9 @@ class FirestoreStore implements Store {
   saveMemberAlert(a: MemberAlert) { return this.put("memberAlerts", a.memberId, a); }
   getSettings() { return this.one<Partial<AppSettings>>("settings", "app"); }
   saveSettings(v: AppSettings) { return this.put("settings", "app", v); }
+  gfList<T>(c: GfCollection) { return this.all<T>(c); }
+  gfSave(c: GfCollection, id: string, value: object) { return this.put(c, id, value); }
+  gfDelete(c: GfCollection, id: string) { return this.del(c, id); }
 
   createVerificationToken(t: VerificationToken) { return this.put("verificationTokens", tokenKey(t.identifier, t.token), t); }
   async useVerificationToken(identifier: string, token: string) {

@@ -33,6 +33,7 @@ export async function saveUser(form: FormData) {
     role,
     pages: role === "admin" ? undefined : hasPageBoxes ? pages : existing?.pages ?? pages,
     menus: [],
+    gfAreas: form.get("gfAreasField") === "1" ? [...new Set(form.getAll("gfAreas").map(String))].slice(0, 20) : existing?.gfAreas,
     active: email === admin.email ? true : form.get("active") !== "off",
     createdAt: existing?.createdAt ?? new Date().toISOString(),
     invitedAt: existing?.invitedAt,

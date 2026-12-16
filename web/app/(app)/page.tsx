@@ -3,7 +3,6 @@ import { SkeletonRow } from "@/components/Skeleton";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getAccess, homeFor, isEnabled } from "@/lib/access";
-import { COMING_SOON, pageByKey } from "@/lib/pages";
 import { store } from "@/lib/store";
 import { byPriority, canView, isOpen } from "@/lib/projects";
 import { dailyCounts, recentCounts, yearToDate } from "@/lib/bigquery";
@@ -14,6 +13,9 @@ import { Kpi, DataError, pct, n } from "@/components/Kpi";
 import { Trend } from "@/components/Charts";
 import { ProjectCard } from "@/components/ItemBits";
 import type { AppSettings, AppUser } from "@/lib/types";
+import { addDays, covers, fmtDay, loadTimeOff, today } from "@/lib/timeOff";
+import HomeHero, { type DayOut, type Off, type Person } from "@/components/HomeHero";
+import type { TimeOffRequest } from "@/lib/types";
 
 export const metadata = { title: "Home · Signature Fitness" };
 
@@ -24,39 +26,57 @@ export default async function Overview() {
   if (!access) redirect("/signin");
   if (!access.can("dashboard")) redirect(homeFor(access));
   const { user, settings, can } = access;
-  const soon = COMING_SOON.filter((c) => { const p = pageByKey(c.key); return !p || !isEnabled(p, settings); });
   const date = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/New_York" });
+
+  const floorOk = can("time-off") || can("time-off-manage");
+  const floor = floorOk ? await floorToday() : null;
+  const time = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+  const floorHref = can("time-off-manage") ? "/time-off/manage" : "/time-off";
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Home</h1>
-          <div className="muted">{date}</div>
-        </div>
-      </div>
+      <HomeHero dateLabel={date} time={time} off={floor ? floor.outToday : null} week={floor?.week ?? []}
+        href={floor ? floorHref : undefined} title={`Welcome, ${user.name.split(" ")[0]}`} />
 
       {can("checkin") && <Suspense fallback={<SkeletonRow title="Check-In" />}><CheckInRow /></Suspense>}
       {can("athletics") && <Suspense fallback={<SkeletonRow title="Athletics" />}><AthleticsRow settings={settings} /></Suspense>}
       {can("projects") && <Suspense fallback={<SkeletonRow title="Priority projects" />}><ProjectsRow user={user} /></Suspense>}
-
-      {soon.length > 0 && (
-        <section className="ov-row">
-          <div className="ov-head"><h2>What&apos;s coming</h2></div>
-          <div className="soon-grid">
-            {soon.map((c) => (
-              <div key={c.key} className="card soon-card">
-                <span className="soon-dot" aria-hidden />
-                <b>{c.label}</b>
-                <span className="muted small">{c.note}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
     </>
   );
 }
+
+const shortName = (name: string) => {
+  const [a, b] = name.trim().split(/\s+/);
+  return b ? `${a} ${b[0]}.` : a;
+};
+const person = (name: string): Person => ({ name, short: shortName(name) });
+
+/** Who's off today (with type and return day) and on each of the next seven days. Approved time off only. */
+async function floorToday() {
+  try {
+    const { requests } = await loadTimeOff();
+    const now = today();
+    const approved = requests.filter((r) => r.status === "approved");
+    const uniq = (rs: TimeOffRequest[]) => [...new Set(rs.map((r) => r.staffName))].map(person);
+    const byName = new Map<string, TimeOffRequest>();
+    for (const r of approved.filter((r) => covers(r, now))) {
+      const had = byName.get(r.staffName);
+      if (!had || r.end > had.end) byName.set(r.staffName, r);
+    }
+    const outToday: Off[] = [...byName.values()]
+      .sort((x, y) => x.end.localeCompare(y.end) || x.staffName.localeCompare(y.staffName))
+      .map((r) => ({ ...person(r.staffName), type: r.type, back: fmtDay(addDays(r.end, 1), { weekday: "short", month: "short", day: "numeric" }) }));
+    const week: DayOut[] = Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(now, i + 1);
+      return { date: d, dow: fmtDay(d, { weekday: "short" }), day: fmtDay(d, { day: "numeric" }), today: false, people: uniq(approved.filter((r) => covers(r, d))) };
+    });
+    return { outToday, week };
+  } catch (err) {
+    console.error("[overview] floor staff", err);
+    return null;
+  }
+}
+
 
 function Row({ title, href, children }: { title: string; href: string; children: React.ReactNode }) {
   return (

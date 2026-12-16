@@ -1,5 +1,8 @@
-/** "floor" is Floor staff (the Time Off calendar only); "staff" is anyone else on staff, with pages picked per person. */
-export type Role = "admin" | "executive" | "manager" | "staff" | "floor";
+/**
+ * "floor" is Floor staff (the Time Off calendar only); "instructor" and "coordinator" are Group
+ * Fitness; "staff" is anyone else on staff, with pages picked per person.
+ */
+export type Role = "admin" | "executive" | "manager" | "coordinator" | "staff" | "instructor" | "floor";
 
 export interface AppUser {
   email: string; // lowercased, also the id
@@ -9,6 +12,8 @@ export interface AppUser {
   pages?: string[];
   /** Older records: extra menus on top of the role. Only read when `pages` is missing. */
   menus: string[];
+  /** Group Fitness areas this person schedules and sees numbers for. Empty or missing means all. */
+  gfAreas?: string[];
   active: boolean;
   createdAt: string;
   invitedAt?: string;
@@ -149,6 +154,7 @@ export interface AppSettings {
     removedStaff?: string[];
   };
   athletics: AthleticsSettings;
+  groupFitness?: GfSettings;
   /** Pages switched on or off under Settings › Modules (PageKey → on). Missing means the page's default. */
   modules?: Record<string, boolean>;
   /** Which MODULES_REV the switches above were saved under. */
@@ -194,4 +200,87 @@ export interface MemberAlert {
   signDate: string | null;
   sentAt: string;
   sentTo: string[];
+}
+
+// ------------------------------------------------------------- group fitness
+
+/** Where the sheets live and how far ahead the schedule runs. Set on Group Fitness › Setup. */
+export interface GfSettings {
+  sheetId: string; // "Group Fitness Numbers": the Template - Studio / Crossfit / Yoga tabs
+  summarySheetId: string; // "Group Fitness Summary": the Rates tab
+  weeksAhead: number; // how far ahead the schedule and My classes show
+  importedAt?: string;
+  importResult?: string;
+}
+
+export const DEFAULT_GF_SETTINGS: GfSettings = {
+  sheetId: "1F9j3DXfs9YgpeTURiRcT1bX-6TqX-yg0pRvQ_IYT5Yc",
+  summarySheetId: "1kfx78AeFCT16-S1H_P_mPCG-iHOoliurmgxKueQB-PU",
+  weeksAhead: 8,
+};
+
+/** A room or program with its own schedule: Studio, Yoga, CrossFit. */
+export interface GfArea {
+  id: string;
+  name: string;
+  order: number;
+  active: boolean;
+}
+
+export interface GfClassType {
+  id: string;
+  name: string;
+  areaId: string;
+  /** Reports group by this when set, e.g. Spin x Sculpt counts as Cycling. */
+  reportGroup?: string;
+  firstDate?: string; // YYYY-MM-DD, when the class started
+  active: boolean;
+}
+
+export interface GfRate {
+  from: string; // YYYY-MM-DD
+  perClass: number;
+  perHead?: number; // extra for every person who attends
+}
+
+export interface GfInstructor {
+  id: string;
+  name: string; // what staff see
+  payrollName?: string; // as payroll knows them, e.g. "Klineburger III, Joseph F"
+  email?: string; // lowercased; links their sign-in to My classes
+  areaIds: string[];
+  rates: GfRate[]; // newest first
+  active: boolean;
+}
+
+/** One line of the weekly template: this class, at this time, every week from `from`. */
+export interface GfSlot {
+  id: string;
+  areaId: string;
+  weekday: number; // 0 = Sunday … 6 = Saturday
+  time: string; // HH:MM, 24h, gym time
+  minutes: number;
+  classTypeId: string;
+  instructorId?: string;
+  from: string; // YYYY-MM-DD, first week it runs
+  to?: string; // YYYY-MM-DD, last day it runs (inclusive)
+}
+
+/**
+ * A change to one class on one day: a sub, a cancellation, or an extra class. Classes the
+ * template makes have no record until something changes, so the id is `${date}_${slotId}`.
+ */
+export interface GfClassChange {
+  id: string;
+  date: string;
+  slotId?: string; // missing for an extra class
+  areaId: string;
+  classTypeId: string;
+  time: string;
+  minutes: number;
+  instructorId?: string;
+  cancelled: boolean;
+  note?: string;
+  updatedBy: string; // display name
+  updatedAt: string;
 }

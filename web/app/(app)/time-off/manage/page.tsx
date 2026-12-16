@@ -11,6 +11,10 @@ import {
   approveRequest, decideRequest, importFromSheets, rejectRequest, inviteStaff, removeStaffMember, saveStaffMember, setStaffActive,
 } from "../actions";
 import { store } from "@/lib/store";
+import { ConfirmButton, SubmitButton } from "@/components/FormBits";
+import { AllClear } from "@/components/TimeOffBits";
+import PageHero, { HeroStat } from "@/components/PageHero";
+import { Avatars } from "@/components/HomeHero";
 
 export const metadata = { title: "Floor Staff · Signature Fitness" };
 
@@ -32,7 +36,7 @@ const plural = (n: number, w: string) => `${n} ${n === 1 ? w : w === "person" ? 
 export default async function TimeOffManagerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; tab?: string; year?: string; imported?: string; invited?: string; edit?: string; confirm?: string; removed?: string; error?: string }>;
+  searchParams: Promise<{ month?: string; tab?: string; year?: string; imported?: string; invited?: string; edit?: string; confirm?: string; removed?: string; error?: string; decided?: string }>;
 }) {
   const user = await requirePage("time-off-manage");
   const isAdmin = user.role === "admin";
@@ -57,71 +61,81 @@ export default async function TimeOffManagerPage({
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Floor Staff</h1>
-          <div className="muted">Requests, approvals and staff</div>
-        </div>
-        <div className="row head-actions">
-        <ViewSwitch items={[
+      <PageHero
+        eyebrow={<><span className="live-dot" aria-hidden />Requests, approvals and staff</>}
+        title="Floor Staff"
+        actions={<ViewSwitch items={[
           { href: `/time-off/manage?month=${month}`, label: "Manage", active: true },
           { href: `/time-off?month=${month}`, label: "Staff view", active: false },
-        ]} />
+        ]} />}
+      >
+        <div className="hstats">
+          <HeroStat label="Waiting for approval" value={pending.length} hot={pending.length > 0} href={pending.length ? "#approvals" : undefined}
+            foot={pending.length ? <Avatars people={[...new Set(pending.map((r) => r.staffName))].map((n) => ({ name: n, short: first(n) }))} tone="red" /> : <span className="hs-note">All caught up</span>} />
+          <HeroStat label="Out today" value={new Set(outToday.map((r) => r.staffName)).size}
+            foot={outToday.length ? <span className="hs-note strong">{[...new Set(outToday.map((r) => first(r.staffName)))].join(", ")}</span> : <span className="hs-note">Full team</span>} />
+          <HeroStat label="Out next 7 days" value={new Set(outWeek.map((r) => r.staffName)).size}
+            foot={outWeek.length ? <span className="hs-note strong">{[...new Set(outWeek.map((r) => first(r.staffName)))].join(", ")}</span> : <span className="hs-note">Nobody</span>} />
         </div>
-      </div>
+      </PageHero>
 
-      {sp.error && <div className="notice">{sp.error}</div>}
+      {sp.error && <div className="notice" role="alert">{sp.error}</div>}
       {sp.invited && Number(sp.invited) > 0 && <div className="notice good">Sent {plural(Number(sp.invited), "invite")}.</div>}
-      <div className="stat-strip">
-        <span className={pending.length ? "hot" : ""}><b>{pending.length}</b> waiting for approval</span>
-        <span title={outToday.map((r) => r.staffName).join(", ")}><b>{outToday.length}</b> out today{outToday.length ? `: ${outToday.map((r) => first(r.staffName)).join(", ")}` : ""}</span>
-        <span><b>{new Set(outWeek.map((r) => r.staffName)).size}</b> out in the next 7 days{outWeek.length ? `: ${[...new Set(outWeek.map((r) => first(r.staffName)))].join(", ")}` : ""}</span>
-      </div>
+      <Decided id={sp.decided} requests={requests} tab={tab} />
 
-      {pending.length > 0 && (
-        <div className="card section approvals">
-          <h2>Waiting for approval</h2>
-          {pending.map((r) => {
-            const clash = conflicts(r);
-            return (
-              <div key={r.id} className="approval">
-                <div className="who">
-                  <b>{r.staffName}</b>
-                  {r.staffEmail ? (
-                    <div className="small muted">{r.staffEmail}</div>
-                  ) : (
-                    <div className="small warn-text">
-                      No email, so they won&apos;t hear back.{" "}
-                      <Link href={staffByName.get(r.staffName.toLowerCase()) ? `?tab=staff&edit=${staffByName.get(r.staffName.toLowerCase())}#staff-${staffByName.get(r.staffName.toLowerCase())}` : "?tab=staff"}>Add email</Link>
-                    </div>
-                  )}
-                  <div className="small muted">
-                    {r.type} · {plural(r.days, "day")} · asked {fmtDay(r.submittedAt.slice(0, 10), { month: "short", day: "numeric" })}
-                  </div>
-                </div>
-                <div className="when">
-                  <div className="req-when">{fmtRange(r.start, r.end)}</div>
-                  {r.start < now && <div className="small warn-text">Already started</div>}
-                </div>
-                <div className="small detail">
-                  {r.note && <div>&ldquo;{r.note}&rdquo;</div>}
-                  {clash.length > 0 ? (
-                    <div className="warn-text">Also out: {[...new Set(clash.map((o) => first(o.staffName)))].join(", ")}</div>
-                  ) : (
-                    <div className="muted">Nobody else is out then.</div>
-                  )}
-                </div>
-                <form action={decideRequest} className="row actions">
-                  <input type="hidden" name="id" value={r.id} />
-                  <input name="decisionNote" type="text" maxLength={300} placeholder="Note to them (optional)" aria-label="Note to them" className="decision-note" />
-                  <button className="btn primary small" type="submit" formAction={approveRequest}>Approve</button>
-                  <button className="btn small" type="submit" formAction={rejectRequest}>Reject</button>
-                </form>
-              </div>
-            );
-          })}
+      <section className="card section approvals" id="approvals" aria-labelledby="approvals-h">
+        <div className="card-head">
+          <h2 id="approvals-h">Waiting for approval{pending.length > 0 && <span className="count-badge">{pending.length}</span>}</h2>
         </div>
-      )}
+        {pending.length === 0 ? (
+          <AllClear title="All caught up">No requests are waiting. New ones show up here, and you&apos;ll get an email.</AllClear>
+        ) : (
+          <ul className="approval-list">
+            {pending.map((r) => {
+              const clash = conflicts(r);
+              const sid = staffByName.get(r.staffName.toLowerCase());
+              return (
+                <li key={r.id} className="approval">
+                  <div className="ap-top">
+                    <div className="ap-who">
+                      <span className="avatar-sm ap-av" aria-hidden>{r.staffName.slice(0, 1).toUpperCase()}</span>
+                      <div>
+                        <b>{r.staffName}</b>
+                        <div className="small muted">{r.type} · asked {fmtDay(r.submittedAt.slice(0, 10), { month: "short", day: "numeric" })}</div>
+                      </div>
+                    </div>
+                    <div className="ap-when">
+                      <div className="req-when">{fmtRange(r.start, r.end)}</div>
+                      <div className="ap-days">{plural(r.days, "day")}</div>
+                    </div>
+                  </div>
+                  <div className="ap-facts">
+                    {clash.length > 0 ? (
+                      <span className="fact warn">Also out: {[...new Set(clash.map((o) => first(o.staffName)))].join(", ")}</span>
+                    ) : (
+                      <span className="fact ok">Nobody else is out then</span>
+                    )}
+                    {r.start < now && <span className="fact warn">Already started</span>}
+                    {!r.staffEmail && (
+                      <span className="fact warn">No email, so they won&apos;t hear back. <Link href={sid ? `?tab=staff&edit=${sid}#staff-${sid}` : "?tab=staff"}>Add email</Link></span>
+                    )}
+                  </div>
+                  {r.note && <p className="ap-note">&ldquo;{r.note}&rdquo;</p>}
+                  <form action={decideRequest} className="ap-actions">
+                    <input type="hidden" name="id" value={r.id} />
+                    <input name="decisionNote" type="text" maxLength={300} placeholder={`Note to ${r.staffName.split(" ")[0]} (optional)`} aria-label={`Note to ${r.staffName}`} className="decision-note" />
+                    <div className="ap-btns">
+                      {/* Approve comes first so pressing Enter in the note approves; CSS puts it on the right. */}
+                      <SubmitButton className="btn primary" formAction={approveRequest} pending="Approving…">Approve</SubmitButton>
+                      <ConfirmButton className="btn" formAction={rejectRequest} confirm="Tap again to reject" pending="Rejecting…">Reject</ConfirmButton>
+                    </div>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       <nav className="tabs section">
         {tabs.map((t) => <Link key={t.key} href={href({ tab: t.key })} className={tab === t.key ? "active" : ""}>{t.label}</Link>)}
@@ -133,6 +147,30 @@ export default async function TimeOffManagerPage({
       {tab === "staff" && <StaffTab isAdmin={isAdmin} staff={staff} requests={approved} now={now} edit={sp.edit} confirm={sp.confirm} removed={sp.removed} />}
       {tab === "import" && isAdmin && <ImportTab imported={sp.imported} counts={{ requests: requests.filter((r) => r.source === "sheet").length, staff: staff.length }} />}
     </>
+  );
+}
+
+/** Says plainly what the last decision did, so a manager never wonders whether it saved. */
+function Decided({ id, requests, tab }: { id?: string; requests: TimeOffRequest[]; tab: string }) {
+  const r = id ? requests.find((x) => x.id === id) : undefined;
+  if (!r) return null;
+  const firstName = r.staffName.split(" ")[0];
+  const verb = r.status === "approved" ? "Approved" : r.status === "rejected" ? "Not approved" : r.status === "cancelled" ? "Cancelled" : "Set back to waiting";
+  const mail = r.status === "approved" || r.status === "rejected"
+    ? r.notifiedAt ? `${firstName} was emailed.` : r.staffEmail ? `No email went to ${firstName}.` : `${firstName} has no email, so let them know in person.`
+    : "";
+  return (
+    <div className={`confirm-banner ${r.status}`} role="status">
+      <span className="cb-icon" aria-hidden>
+        {r.status === "approved"
+          ? <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+          : <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M7 7l10 10M17 7 7 17" /></svg>}
+      </span>
+      <div>
+        <b>{verb}: {r.staffName}, {fmtRange(r.start, r.end)}</b>
+        <span>{mail} {tab !== "upcoming" && <Link href="?tab=upcoming">Change it</Link>}</span>
+      </div>
+    </div>
   );
 }
 
@@ -182,17 +220,17 @@ function UpcomingTab({ now, requests }: { now: string; requests: TimeOffRequest[
     <div className="card table-wrap">
       <h2>Coming up</h2>
       {rows.length === 0 ? <div className="empty">Nothing booked.</div> : (
-        <table>
+        <table className="upcoming">
           <thead><tr><th>Name</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Decided</th><th></th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
                 <td><b>{r.staffName}</b>{r.note && <div className="small muted">{r.note}</div>}</td>
-                <td>{r.type}</td>
-                <td>{fmtRange(r.start, r.end)}</td>
-                <td>{r.days}</td>
-                <td><span className={`pill ${r.status}`}>{TIME_OFF_STATUS_LABEL[r.status]}</span></td>
-                <td className="small muted">{r.decidedBy ? `${r.decidedBy}${r.notifiedAt ? " · emailed" : ""}` : "–"}</td>
+                <td className="u-type">{r.type}</td>
+                <td className="u-dates">{fmtRange(r.start, r.end)}</td>
+                <td className="u-days">{r.days}<span className="phone-only"> day{r.days === 1 ? "" : "s"}</span></td>
+                <td className="u-status"><span className={`pill ${r.status}`}>{TIME_OFF_STATUS_LABEL[r.status]}</span></td>
+                <td className="small muted u-decided">{r.decidedBy ? `${r.decidedBy}${r.notifiedAt ? " · emailed" : ""}` : "–"}</td>
                 <td>
                   <details>
                     <summary className="btn small">Change</summary>
@@ -201,9 +239,10 @@ function UpcomingTab({ now, requests }: { now: string; requests: TimeOffRequest[
                         <form key={d} action={decideRequest}>
                           <input type="hidden" name="id" value={r.id} />
                           <input type="hidden" name="decision" value={d} />
-                          <button className={`btn small ${d === "cancelled" ? "danger" : ""}`} type="submit">
+                          <input type="hidden" name="back" value="upcoming" />
+                          <SubmitButton className={`btn small ${d === "cancelled" ? "danger" : ""}`} pending="Saving…">
                             {d === "approved" ? "Approve" : d === "rejected" ? "Reject" : "Cancel it"}
-                          </button>
+                          </SubmitButton>
                         </form>
                       ))}
                     </div>

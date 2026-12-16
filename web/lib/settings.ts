@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { store } from "./store";
-import { DEFAULT_SETTINGS, type AppSettings } from "./types";
+import { DEFAULT_GF_SETTINGS, DEFAULT_SETTINGS, type AppSettings } from "./types";
 
 /** The app's settings, with defaults filled in for anything not saved yet. Read once per request. */
 export const getSettings = cache(async (): Promise<AppSettings> => {
@@ -15,6 +15,7 @@ export const getSettings = cache(async (): Promise<AppSettings> => {
       types: saved.timeOff?.types?.length ? saved.timeOff.types : DEFAULT_SETTINGS.timeOff.types,
     },
     athletics: { ...DEFAULT_SETTINGS.athletics, ...saved.athletics },
+    groupFitness: { ...DEFAULT_GF_SETTINGS, ...saved.groupFitness },
   };
 });
 
@@ -50,4 +51,12 @@ export async function mailConfig(): Promise<MailConfig | null> {
     return { transport: process.env.SMTP_URL, from: process.env.MAIL_FROM || `${mail.fromName} <no-reply@localhost>`, source: "env" };
   }
   return null;
+}
+
+/** Changes Group Fitness settings without clobbering anything else (reads the stored copy). */
+export async function patchGfSettings(patch: Partial<NonNullable<AppSettings["groupFitness"]>>) {
+  const s = await store();
+  const saved = (await s.getSettings()) ?? {};
+  const groupFitness = { ...DEFAULT_GF_SETTINGS, ...saved.groupFitness, ...patch };
+  await s.saveSettings({ ...DEFAULT_SETTINGS, ...saved, groupFitness } as AppSettings);
 }
