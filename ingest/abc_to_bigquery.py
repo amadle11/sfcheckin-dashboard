@@ -27,6 +27,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -143,8 +144,26 @@ def abc_headers():
     }
 
 
+RETRY_WAITS = (5, 15, 45, 90)  # seconds between tries on a dropped connection or ABC hiccup
+
+
 def abc_get(path, params):
-    resp = requests.get(f"{BASE_URL}{path}", headers=abc_headers(), params=params, timeout=60)
+    # ABC sometimes cuts a response off mid-download or returns a brief 5xx/429.
+    # Retry those a few times so one blip doesn't fail the whole sync.
+    for attempt in range(len(RETRY_WAITS) + 1):
+        try:
+            resp = requests.get(f"{BASE_URL}{path}", headers=abc_headers(), params=params, timeout=60)
+            retryable = resp.status_code == 429 or resp.status_code >= 500
+        except (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError) as e:
+            resp, retryable, err = None, True, type(e).__name__
+        if not retryable or attempt == len(RETRY_WAITS):
+            break
+        wait = RETRY_WAITS[attempt]
+        why = err if resp is None else f"status {resp.status_code}"
+        print(f"  ABC {path} page {params.get('page')}: {why}, retrying in {wait}s", flush=True)
+        time.sleep(wait)
+    if resp is None:
+        raise RuntimeError(f"ABC {path} failed after {len(RETRY_WAITS) + 1} tries: {err}")
     if resp.status_code != 200:
         # Status + short body only; error bodies don't contain member data.
         raise RuntimeError(f"ABC {path} returned {resp.status_code}: {resp.text[:300]}")
