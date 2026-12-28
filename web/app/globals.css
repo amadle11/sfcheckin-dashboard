@@ -431,7 +431,7 @@ input[type=file] { padding: 7px; }
 input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 :is(input, select, textarea):hover { border-color: rgba(255, 255, 255, .28); }
 :is(input, select, textarea):focus { outline: none; border-color: var(--silver); box-shadow: 0 0 0 3px rgba(213, 216, 221, .16); }
-input:disabled { opacity: .6; }
+input:disabled:not(.seg input) { opacity: .6; }
 input[type=checkbox], input[type=radio] { accent-color: var(--red); width: 16px; height: 16px; }
 textarea { min-height: 84px; resize: vertical; line-height: 1.5; }
 .field { margin-bottom: var(--s4); }
