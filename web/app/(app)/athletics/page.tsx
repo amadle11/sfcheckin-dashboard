@@ -23,7 +23,7 @@ export default async function AthleticsPage({ searchParams }: { searchParams: Pr
   const head = (sub?: React.ReactNode) => (
     <div className="page-head">
       <div>
-        <div className="crumb"><Link href="/checkin">Check-In</Link> /</div>
+        
         <h1>Athletics</h1>
         <div className="muted">{sub ?? "ABC"}</div>
       </div>
@@ -100,8 +100,8 @@ export default async function AthleticsPage({ searchParams }: { searchParams: Pr
             <h3>Weekly check-ins</h3>
           </div>
           <GroupedBars rows={weekRows} x="week" height={220} series={[
-            { key: "checkins", label: "Check-ins", color: "#141414" },
-            { key: "members", label: "Members", color: "#ed1b2f" },
+            { key: "checkins", label: "Check-ins", color: "#d5d8dd" },
+            { key: "members", label: "Members", color: "#f02d42" },
           ]} />
         </div>
       )}

@@ -50,7 +50,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     <label key={p.key} className="switch-row">
                       <input type="checkbox" name="on" value={p.key} defaultChecked={isEnabled(p, settings)} />
                       <span className="toggle" aria-hidden />
-                      <span>{p.key === "time-off" ? "Floor Staff · Calendar" : p.key === "time-off-manage" ? "Floor Staff · Manage" : p.label}</span>
+                      <span>{p.key === "time-off" ? "Floor Staff · Staff view" : p.key === "time-off-manage" ? "Floor Staff · Manage" : p.label}</span>
                     </label>
                   ))}
                 </fieldset>

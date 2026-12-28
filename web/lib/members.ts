@@ -6,6 +6,7 @@ import { query, num, PROJECT } from "./bigquery";
 
 const M = `\`${PROJECT}.checkInData.members\``;
 const SNAP = `\`${PROJECT}.checkInData.members_daily\``;
+const RAW = `\`${PROJECT}.checkInData.checkins_raw\``;
 const ACTIVE = `COALESCE(is_active, LOWER(member_status) = 'active')`;
 const TODAY = `CURRENT_DATE('America/New_York')`;
 
@@ -139,6 +140,79 @@ export async function lookupMembers(q: string): Promise<MemberRow[]> {
        OR barcode = @q OR agreement_number = @q
     ORDER BY ${ACTIVE} DESC, last_checkin_date DESC NULLS LAST LIMIT 25`, { q });
   return rows.map(toMember);
+}
+
+// ------------------------------------------------------------------ Check-ins: ghost list and lookup
+
+// "Active" here is ABC's status without prospects, the way the first check-in dashboard counted it.
+const CURRENT = `LOWER(IFNULL(m.member_status, '')) = 'active' AND LOWER(IFNULL(m.join_status, '')) != 'prospect'`;
+const NAME = `TRIM(CONCAT(IFNULL(m.first_name, ''), ' ', IFNULL(m.last_name, '')))`;
+const AT = "'%Y-%m-%dT%H:%M:%S'";
+
+export const GHOST_DAYS = [14, 30, 60, 90] as const;
+
+export interface Ghost {
+  agreement: string;
+  name: string;
+  type: string;
+  last: string | null;
+  daysSince: number | null;
+  /** Visits in the 90 days before they went quiet. */
+  prior90: number;
+}
+
+/**
+ * Members active today with no check-in in the `days` days up to `end`, recent regulars first.
+ * ABC only gives today's status, so an older `end` still looks at who is active now.
+ */
+export async function ghostList(end: string, days: number): Promise<Ghost[]> {
+  const rows = await query(`
+    WITH visits AS (
+      SELECT member_id, MAX(checkin_datetime) AS last_visit,
+             COUNTIF(DATE(checkin_datetime) > DATE_SUB(DATE(@end), INTERVAL @days + 90 DAY)
+                     AND DATE(checkin_datetime) <= DATE_SUB(DATE(@end), INTERVAL @days DAY)) AS prior90
+      FROM ${RAW} WHERE DATE(checkin_datetime) <= DATE(@end) GROUP BY member_id
+    )
+    SELECT m.agreement_number AS agreement, ${NAME} AS name, m.membership_type AS type,
+           FORMAT_DATETIME(${AT}, v.last_visit) AS last, DATE_DIFF(DATE(@end), DATE(v.last_visit), DAY) AS days_since,
+           IFNULL(v.prior90, 0) AS prior90
+    FROM ${M} m LEFT JOIN visits v USING (member_id)
+    WHERE ${CURRENT} AND (v.last_visit IS NULL OR DATE(v.last_visit) <= DATE_SUB(DATE(@end), INTERVAL @days DAY))
+    ORDER BY prior90 DESC, v.last_visit DESC`, { end, days });
+  return rows.map((r) => ({
+    agreement: String(r.agreement ?? ""), name: String(r.name || "Unknown"), type: String(r.type ?? ""),
+    last: (r.last as string) ?? null, daysSince: r.days_since == null ? null : num(r.days_since), prior90: num(r.prior90),
+  }));
+}
+
+/** Active members by the same rule as the ghost list, so a share of one in the other is fair. */
+export async function currentMembers(): Promise<number> {
+  const [r] = await query(`SELECT COUNT(*) AS n FROM ${M} m WHERE ${CURRENT}`);
+  return num(r?.n);
+}
+
+export interface Match { id: string; agreement: string; name: string; status: string; type: string }
+export const MATCH_LIMIT = 50;
+
+/** Members by part of a name, or an exact agreement number or barcode. Active members first. */
+export async function findMembers(q: string): Promise<Match[]> {
+  const rows = await query(`
+    SELECT m.member_id AS id, m.agreement_number AS agreement, ${NAME} AS name, m.member_status AS status, m.membership_type AS type
+    FROM ${M} m
+    WHERE STRPOS(LOWER(CONCAT(IFNULL(m.first_name, ''), ' ', IFNULL(m.last_name, ''))), LOWER(@q)) > 0
+       OR m.agreement_number = @q OR m.barcode = @q
+    ORDER BY LOWER(IFNULL(m.member_status, '')) = 'active' DESC, name LIMIT ${MATCH_LIMIT}`, { q });
+  return rows.map((r) => ({
+    id: String(r.id), agreement: String(r.agreement ?? ""), name: String(r.name || "Unknown"),
+    status: String(r.status || "Unknown"), type: String(r.type ?? ""),
+  }));
+}
+
+/** Every check-in for one member, newest first, club time. */
+export async function memberVisits(id: string): Promise<string[]> {
+  const rows = await query(
+    `SELECT FORMAT_DATETIME(${AT}, checkin_datetime) AS visit_at FROM ${RAW} WHERE member_id = @id ORDER BY checkin_datetime DESC`, { id });
+  return rows.map((r) => String(r.visit_at));
 }
 
 export interface PastDueType { type: string; members: number; pastDue: number; balance: number }

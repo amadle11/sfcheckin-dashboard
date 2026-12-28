@@ -8,12 +8,13 @@ import {
 } from "@/lib/groupFitness";
 import { Kpi } from "@/components/Kpi";
 import { GroupedBars } from "@/components/Charts";
+import { fmtDay } from "@/lib/timeOff";
 
 export const metadata = { title: "Group Fitness · Signature Fitness" };
 
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
 const avg = (v: number | null) => (v == null ? "" : v.toFixed(1));
-const AREA_COLORS: Record<string, string> = { STUDIO: "#2563eb", BOXING: "#dc2626", CROSSFIT: "#111111", YOGA: "#16a34a" };
+const AREA_COLORS: Record<string, string> = { STUDIO: "#d5d8dd", BOXING: "#f02d42", CROSSFIT: "#7b8492", YOGA: "#cfa050" };
 const AREA_LABEL: Record<string, string> = { STUDIO: "Studio", BOXING: "Boxing", CROSSFIT: "CrossFit/HYROX", YOGA: "Yoga" };
 const time12 = (t: string) => {
   const [h, m] = t.split(":").map(Number);
@@ -249,7 +250,7 @@ export default async function GroupFitnessPage({ searchParams }: { searchParams:
           ))}
         </div>
       </div>
-      <p className="small muted" style={{ marginTop: -4 }}>{start} to {end} · the sheet starts May 29, 2025</p>
+      <p className="small muted" style={{ marginTop: -4 }}>{fmtDay(start, { month: "short", day: "numeric", year: "numeric" })} to {fmtDay(end, { month: "short", day: "numeric", year: "numeric" })} · the sheet starts May 29, 2025</p>
 
       <div className="grid grid-4">
         <Kpi label="Total attendance" value={n(s.attendees)} note={`${n(s.entered)} classes with numbers entered`} />

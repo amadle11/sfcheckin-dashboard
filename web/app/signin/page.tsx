@@ -13,9 +13,8 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   return (
     <div className="center-page signin-bg">
       <div className="signin-card">
-        <img src="/sfLogo.png" alt="Signature Fitness" />
+        <img src="/sfLogo-dark.png" alt="Signature Fitness" />
         {isDev() && <span className="env-pill">Dev copy</span>}
-        <div className="rule" />
         {sent ? (
           <>
             <h1>Check your email</h1>
