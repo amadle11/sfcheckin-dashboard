@@ -30,7 +30,7 @@ export function YearLines({ rows, years }: { rows: Record<string, string | numbe
         <Tooltip formatter={(v) => fmt(Number(v))} {...TIP} />
         <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
         {years.map((y, i) => (
-          <Line key={y} dataKey={y} stroke={colors[i]} strokeWidth={i === years.length - 1 ? 3 : 2} dot={{ r: 3, strokeWidth: 0, fill: colors[i] }} activeDot={{ r: 5 }} isAnimationActive={motion()} animationDuration={800} connectNulls={false} />
+          <Line key={y} dataKey={y} stroke={colors[i]} strokeWidth={i === years.length - 1 ? 3 : 2} dot={{ r: 3, strokeWidth: 0, fill: colors[i] }} activeDot={{ r: 5 }} isAnimationActive={motion()} animationDuration={300} connectNulls={false} />
         ))}
       </LineChart>
     </ResponsiveContainer>
@@ -50,7 +50,7 @@ export function Bars({ rows, x, y, height = 240, highlight }: { rows: Record<str
         <XAxis interval="equidistantPreserveStart" dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={TICK} />
         <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} tick={TICK} tickFormatter={fmt} width={48} />
         <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "rgba(255,255,255,.05)" }} {...TIP} />
-        <Bar dataKey={y} fill="url(#sfSteel)" maxBarSize={36} radius={[5, 5, 1, 1]} isAnimationActive={motion()} animationDuration={800}>
+        <Bar dataKey={y} fill="url(#sfSteel)" maxBarSize={36} radius={[5, 5, 1, 1]} isAnimationActive={motion()} animationDuration={300}>
           {rows.map((r, i) => <Cell key={i} fill={highlight === "max" && Number(r[y]) === max ? "url(#sfRed)" : "url(#sfSteel)"} />)}
         </Bar>
       </BarChart>
@@ -70,7 +70,7 @@ export function GroupedBars({ rows, x, series, height = 280 }: {
         <YAxis tickLine={false} axisLine={false} fontSize={12} tick={TICK} tickFormatter={fmt} width={48} />
         <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "rgba(255,255,255,.05)" }} {...TIP} />
         <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
-        {series.map((s) => <Bar key={s.key} maxBarSize={16} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 1, 1]} isAnimationActive={motion()} animationDuration={800} />)}
+        {series.map((s) => <Bar key={s.key} maxBarSize={16} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 1, 1]} isAnimationActive={motion()} animationDuration={300} />)}
       </BarChart>
     </ResponsiveContainer>
   );
@@ -107,8 +107,8 @@ export function Trend({ rows, x, y, avg, height = 240, label = "Check-ins" }: {
         <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={11} tick={TICK} minTickGap={24} />
         <YAxis tickLine={false} axisLine={false} fontSize={11} tick={TICK} tickFormatter={fmt} width={44} />
         <Tooltip formatter={(v) => fmt(Math.round(Number(v)))} cursor={{ stroke: "rgba(255,255,255,.3)", strokeDasharray: "3 3" }} {...TIP} />
-        <Area dataKey={y} name={label} stroke={RED} strokeWidth={2} fill="url(#sfFill)" dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "#fff" }} isAnimationActive={motion()} animationDuration={900} animationEasing="ease-out" />
-        {avg && <Line dataKey={avg} name="7-day avg" stroke={STEEL} strokeWidth={2} dot={false} isAnimationActive={motion()} animationDuration={900} />}
+        <Area dataKey={y} name={label} stroke={RED} strokeWidth={2} fill="url(#sfFill)" dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "#fff" }} isAnimationActive={motion()} animationDuration={300} animationEasing="ease-out" />
+        {avg && <Line dataKey={avg} name="7-day avg" stroke={STEEL} strokeWidth={2} dot={false} isAnimationActive={motion()} animationDuration={300} />}
       </ComposedChart>
     </ResponsiveContainer>
   );

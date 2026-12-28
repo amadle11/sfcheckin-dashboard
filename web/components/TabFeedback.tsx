@@ -2,7 +2,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
-const ROWS = ".tabs, .pills, .seg-links, .switch";
+const ROWS = ".tabs, .pills, .seg-links, .switch, .side-nav";
 /** If a page never answers, the tabs go back to showing where you really are. */
 const GIVE_UP = 10_000;
 

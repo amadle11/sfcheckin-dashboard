@@ -58,7 +58,7 @@ export default function HomeHero({ dateLabel, time, today, off, week, href, titl
   return (
     <>
       {head}
-      <section className="card who" aria-label="Floor staff off">
+      <section className="card offs" aria-label="Floor staff off">
         <div className="who-day" aria-live="polite">
           <span className={`leaf${pick === 0 ? " now" : ""}`} key={pick} aria-hidden>
             <i>{part(shown.date, { month: "short" })}</i>
