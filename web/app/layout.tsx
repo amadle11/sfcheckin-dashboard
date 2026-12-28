@@ -28,10 +28,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: PRE }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        {/* Roboto (the style guide's web stand-in for Trade Gothic) for text; Barlow Condensed for
-            numbers and page titles, standing in for Trade Gothic Bold Condensed. */}
+        {/* Roboto (the style guide's web stand-in for Trade Gothic) for text; Archivo, a heavy, sleek
+            grotesk, for numbers and titles. */}
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Roboto:wght@400..700&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..900&family=Roboto:wght@400..700&display=swap" rel="stylesheet" />
       </head>
       <body>
         {children}

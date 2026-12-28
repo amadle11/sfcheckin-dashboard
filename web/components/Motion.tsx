@@ -12,7 +12,7 @@ import { useEffect, useRef } from "react";
 // - Smooth scroll: Lenis on computers with a mouse or trackpad, never on touch screens.
 
 const BLOCKS = [
-  ".page-head", ".tabs", ".range-note", ".ov-head", ".notice", ".card", ".proj-card", ".soon-card", ".mline", ".back", ".mhead",
+  ".page-head", ".hero-compact", ".tabs", ".range-note", ".ov-head", ".notice", ".card", ".proj-card", ".soon-card", ".mline", ".back", ".mhead",
 ].join(",");
 const COUNTS = ".kpi .value, .stat .value, [data-count]";
 const SPOT = ".kpi, .stat, .proj-card, .soon-card, .spot";

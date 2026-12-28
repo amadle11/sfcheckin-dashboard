@@ -70,7 +70,7 @@ export async function requestTimeOff(form: FormData) {
   await stopSheetSync(`${req.staffName} sent the first request in the app`);
   await notifyManagers(req);
   refresh();
-  redirect(`/time-off?month=${start.slice(0, 7)}&sent=1`);
+  redirect(`/time-off?month=${start.slice(0, 7)}&sent=${req.id}`);
 }
 
 export async function cancelRequest(form: FormData) {
@@ -139,6 +139,9 @@ export async function decideRequest(form: FormData) {
       fail(`Saved as ${decision}, but the email to ${next.staffName.split(" ")[0]} didn't go out.`);
     }
   }
+  // Back to the page with a plain confirmation of what was saved.
+  const back = clean(form.get("back"), 20) === "upcoming" ? "tab=upcoming&" : "";
+  redirect(`/time-off/manage?${back}decided=${encodeURIComponent(id)}`);
 }
 
 /** A manager logs time off for someone (approved straight away, like typing it in the sheet). */

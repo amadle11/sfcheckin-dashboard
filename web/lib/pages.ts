@@ -15,6 +15,10 @@ export type PageKey =
   // Operations
   | "time-off"
   | "time-off-manage"
+  // Group Fitness
+  | "gf-classes"
+  | "gf-schedule"
+  | "gf-setup"
   // Admin
   | "admin"
   | "settings"
@@ -27,12 +31,15 @@ export type PageKey =
   | "sales"
   | "juice-bar";
 
-export type SectionKey = "dashboard" | "reporting" | "operations" | "admin";
+export type SectionKey = "dashboard" | "reporting" | "operations" | "groupfit" | "admin";
 
+// Process sections (Operations, Group Fitness) hold only the work screens, split by the job
+// people do. Every report lives under Reporting, whatever process it comes from.
 export const SECTIONS: { key: SectionKey; label: string }[] = [
   { key: "dashboard", label: "Home" },
-  { key: "reporting", label: "Reporting" },
   { key: "operations", label: "Operations" },
+  { key: "groupfit", label: "Group Fitness" },
+  { key: "reporting", label: "Reports" },
   { key: "admin", label: "Admin" },
 ];
 
@@ -59,7 +66,8 @@ export const PAGES: Page[] = [
 
   { key: "checkin", label: "Check-In", href: "/checkin", section: "reporting", grants: "All member check-ins", hiddenByDefault: true },
   { key: "athletics", label: "Athletics", href: "/athletics", section: "reporting", parent: "checkin", grants: "Athletics members, check-ins, notes", hiddenByDefault: true },
-  { key: "group-fitness", label: "Group Fitness", href: "/group-fitness", section: "reporting", hiddenByDefault: true },
+  { key: "group-fitness", label: "Group Fitness", href: "/group-fitness", section: "reporting", grants: "Class attendance by week and class (from the sheet for now)", hiddenByDefault: true },
+
   { key: "members", label: "Members", href: "/members", section: "reporting", hiddenByDefault: true },
   { key: "billing", label: "Billing", href: "/billing", section: "reporting", hiddenByDefault: true },
   { key: "personal-training", label: "Personal Training", href: "/area/personal-training", section: "reporting", hiddenByDefault: true },
@@ -68,6 +76,10 @@ export const PAGES: Page[] = [
 
   { key: "time-off-manage", label: "Floor Staff", href: "/time-off/manage", section: "operations", grants: "Manage: names, approvals, staff" },
   { key: "time-off", label: "Floor Staff", href: "/time-off", section: "operations", grants: "Calendar: request days off" },
+
+  { key: "gf-classes", label: "My classes", href: "/gf", section: "groupfit", grants: "Their own classes and subs" },
+  { key: "gf-schedule", label: "Schedule", href: "/gf/schedule", section: "groupfit", grants: "Weekly template, subs and cancellations for their areas" },
+  { key: "gf-setup", label: "Setup", href: "/gf/setup", section: "groupfit", adminOnly: true },
 
   { key: "admin", label: "People", href: "/admin", section: "admin", adminOnly: true },
   { key: "settings", label: "Settings", href: "/settings", section: "admin", adminOnly: true },
@@ -84,10 +96,12 @@ export const TOGGLEABLE: Page[] = PAGES.filter((p) => p.key !== "admin" && p.key
 
 // --------------------------------------------------------------------- roles
 
-export type Role = "admin" | "executive" | "manager" | "staff" | "floor";
+export type Role = "admin" | "executive" | "manager" | "coordinator" | "staff" | "instructor" | "floor";
 
 export const ROLES: { key: Role; label: string; pages: PageKey[] | "all" }[] = [
   { key: "floor", label: "Floor staff", pages: ["time-off"] },
+  { key: "instructor", label: "Instructor", pages: ["gf-classes"] },
+  { key: "coordinator", label: "GF coordinator", pages: ["gf-classes", "gf-schedule", "group-fitness"] },
   { key: "staff", label: "Staff", pages: [] },
   { key: "manager", label: "Manager", pages: ["dashboard", "projects", "athletics", "time-off-manage", "time-off"] },
   { key: "executive", label: "Executive", pages: ["dashboard", "projects", "checkin", "athletics", "time-off-manage", "time-off"] },
@@ -98,12 +112,14 @@ export const ROLE_LABEL: Record<string, string> = {
   admin: "Admin",
   executive: "Executive",
   manager: "Manager",
+  coordinator: "GF coordinator",
   staff: "Staff",
+  instructor: "Instructor",
   floor: "Floor staff",
 };
 
 /** Admins first, floor staff last: the order the People page lists people in. */
-export const ROLE_ORDER: Role[] = ["admin", "executive", "manager", "staff", "floor"];
+export const ROLE_ORDER: Role[] = ["admin", "executive", "manager", "coordinator", "staff", "instructor", "floor"];
 
 /**
  * The role to show and edit. Before Floor staff was its own role, the people invited from the
@@ -116,7 +132,7 @@ export function roleOf(u: { role: string; pages?: string[] }): Role {
 
 /** What's planned, shown on Home. A module that's switched on drops off. */
 export const COMING_SOON: { key: PageKey | "commissions"; label: string; note: string }[] = [
-  { key: "group-fitness", label: "Group Fitness", note: "Attendance and unique members" },
+  { key: "gf-schedule", label: "Group Fitness", note: "Schedule, subs, sign-in and attendance" },
   { key: "athletics", label: "Athletics", note: "Members, check-ins, new-member alerts" },
   { key: "juice-bar", label: "Juice Bar", note: "Sales and margin" },
   { key: "checkin", label: "Check-ins", note: "Daily visits and ghost members" },
