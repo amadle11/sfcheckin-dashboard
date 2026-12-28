@@ -175,10 +175,12 @@ function ClassForm({ t, areas }: { t?: GfClassType; areas: GfArea[] }) {
 }
 
 function Classes({ types, areas }: { types: GfClassType[]; areas: GfArea[] }) {
+  // The start date is optional, so its column only shows once a class has one.
+  const dated = types.some((t) => t.firstDate);
   return (
     <>
       <div className="row gf-tab-head">
-        <p className="small muted">&ldquo;Report as&rdquo; groups classes in reports, e.g. Spin x Sculpt under Cycling.</p>
+        <p className="small muted">&ldquo;Report as&rdquo; is the name a class goes by in reports. It&apos;s the class&apos;s own name until you group it, e.g. Spin x Sculpt under Cycling.</p>
         {areas.length > 0 && (
           <details className="add">
             <summary className="btn primary">+ Class</summary>
@@ -191,13 +193,13 @@ function Classes({ types, areas }: { types: GfClassType[]; areas: GfArea[] }) {
         return (
           <div key={a.id} className="card table-wrap flush section">
             <table className="people">
-              <thead><tr><th>{a.name} <span className="muted">{list.filter((t) => t.active).length}</span></th><th>Report as</th><th>First class</th><th></th></tr></thead>
+              <thead><tr><th>{a.name} <span className="muted">{list.filter((t) => t.active).length}</span></th><th>Report as</th>{dated && <th>First class</th>}<th></th></tr></thead>
               <tbody>
                 {list.map((t) => (
                   <tr key={t.id} className={t.active ? "" : "inactive"}>
                     <td><b>{t.name}</b>{!t.active && <span className="pill" style={{ marginLeft: 8 }}>Retired</span>}</td>
-                    <td className="small">{t.reportGroup ?? <span className="muted">—</span>}</td>
-                    <td className="small">{t.firstDate ? fmtDay(t.firstDate, { month: "short", day: "numeric", year: "numeric" }) : <span className="muted">—</span>}</td>
+                    <td className="small">{t.reportGroup ?? <span className="muted">{t.name}</span>}</td>
+                    {dated && <td className="small">{t.firstDate ? fmtDay(t.firstDate, { month: "short", day: "numeric", year: "numeric" }) : <span className="muted">Not set</span>}</td>}
                     <td className="actions-cell">
                       <details className="add">
                         <summary className="btn small">Edit</summary>

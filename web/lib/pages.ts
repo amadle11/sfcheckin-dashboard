@@ -74,8 +74,8 @@ export const PAGES: Page[] = [
   { key: "sales", label: "Sales & Commissions", href: "/area/sales", section: "reporting", hiddenByDefault: true },
   { key: "juice-bar", label: "Juice Bar", href: "/area/juice-bar", section: "reporting", hiddenByDefault: true },
 
-  { key: "time-off-manage", label: "Floor Staff", href: "/time-off/manage", section: "operations", grants: "Manage: names, approvals, staff" },
-  { key: "time-off", label: "Floor Staff", href: "/time-off", section: "operations", grants: "Calendar: request days off" },
+  { key: "time-off-manage", label: "Floor Staff", href: "/time-off/manage", section: "operations", grants: "Time off requests, approvals, staff" },
+  { key: "time-off", label: "Floor Staff", href: "/time-off", section: "operations", grants: "Request days off and see who's off" },
 
   { key: "gf-classes", label: "My classes", href: "/gf", section: "groupfit", grants: "Their own classes and subs" },
   { key: "gf-schedule", label: "Schedule", href: "/gf/schedule", section: "groupfit", grants: "Weekly template, subs and cancellations for their areas" },

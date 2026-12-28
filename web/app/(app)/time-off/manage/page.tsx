@@ -11,7 +11,7 @@ import {
   approveRequest, decideRequest, importFromSheets, rejectRequest, inviteStaff, removeStaffMember, saveStaffMember, setStaffActive,
 } from "../actions";
 import { store } from "@/lib/store";
-import { ConfirmButton, SubmitButton } from "@/components/FormBits";
+import { ConfirmButton, DecisionButtons } from "@/components/FormBits";
 import { AllClear } from "@/components/TimeOffBits";
 import PageHero, { HeroStat } from "@/components/PageHero";
 import Avatars from "@/components/Avatars";
@@ -62,7 +62,7 @@ export default async function TimeOffManagerPage({
   return (
     <>
       <PageHero
-        sub="Requests, approvals and staff"
+        sub="Time off requests, approvals and staff"
         title="Floor Staff"
         actions={<ViewSwitch items={[
           { href: `/time-off/manage?month=${month}`, label: "Manage", active: true },
@@ -124,11 +124,10 @@ export default async function TimeOffManagerPage({
                   <form action={decideRequest} className="ap-actions">
                     <input type="hidden" name="id" value={r.id} />
                     <input name="decisionNote" type="text" maxLength={300} placeholder={`Note to ${r.staffName.split(" ")[0]} (optional)`} aria-label={`Note to ${r.staffName}`} className="decision-note" />
-                    <div className="ap-btns">
-                      {/* Approve comes first so pressing Enter in the note approves; CSS puts it on the right. */}
-                      <SubmitButton className="btn primary" formAction={approveRequest} pending="Approving…">Approve</SubmitButton>
-                      <ConfirmButton className="btn" formAction={rejectRequest} confirm="Tap again to reject" pending="Rejecting…">Reject</ConfirmButton>
-                    </div>
+                    <DecisionButtons
+                      approve={approveRequest} reject={rejectRequest}
+                      who={r.staffName.split(" ")[0]} when={fmtRange(r.start, r.end)} emails={!!r.staffEmail}
+                    />
                   </form>
                 </li>
               );
@@ -240,9 +239,9 @@ function UpcomingTab({ now, requests }: { now: string; requests: TimeOffRequest[
                           <input type="hidden" name="id" value={r.id} />
                           <input type="hidden" name="decision" value={d} />
                           <input type="hidden" name="back" value="upcoming" />
-                          <SubmitButton className={`btn small ${d === "cancelled" ? "danger" : ""}`} pending="Saving…">
+                          <ConfirmButton className={`btn small ${d === "cancelled" ? "danger" : ""}`} pending="Saving…" confirm={d === "approved" ? "Yes, approve" : d === "rejected" ? "Yes, reject" : "Yes, cancel it"}>
                             {d === "approved" ? "Approve" : d === "rejected" ? "Reject" : "Cancel it"}
-                          </SubmitButton>
+                          </ConfirmButton>
                         </form>
                       ))}
                     </div>
@@ -256,6 +255,9 @@ function UpcomingTab({ now, requests }: { now: string; requests: TimeOffRequest[
     </div>
   );
 }
+
+/** A zero is written out, just quieter, so an empty year never looks like missing numbers. */
+const Count = ({ n }: { n: number }) => <span className={n ? undefined : "zero"}>{n}</span>;
 
 function TotalsTab({ requests, staff, year, plan, month }: { requests: TimeOffRequest[]; staff: Member[]; year: string; plan: string; month: string }) {
   const prev = String(Number(year) - 1);
@@ -290,12 +292,12 @@ function TotalsTab({ requests, staff, year, plan, month }: { requests: TimeOffRe
                 <td>
                   <div className="bar-cell"><span className="bar" style={{ width: `${Math.min(100, (t.days / max) * 100)}%` }} /><b>{t.days}</b></div>
                 </td>
-                {typeCols.map((c) => <td key={c}>{t.byType[c] ?? 0}</td>)}
+                {typeCols.map((c) => <td key={c}><Count n={t.byType[c] ?? 0} /></td>)}
                 {showPrev && <td className="muted">{prevDays.get(t.name) ?? 0}</td>}
-                <td>{t.requests || ""}</td>
-                <td>{t.approved || ""}</td>
-                <td>{t.rejected || ""}</td>
-                <td>{t.pending || ""}</td>
+                <td><Count n={t.requests} /></td>
+                <td><Count n={t.approved} /></td>
+                <td><Count n={t.rejected} /></td>
+                <td><Count n={t.pending} /></td>
               </tr>
             ))}
           </tbody>
@@ -330,7 +332,7 @@ async function StaffTab({ isAdmin, staff, requests, now, edit, confirm, removed 
         ) : <span className="small muted">Not invited</span>}
         <form action={inviteStaff}>
           <input type="hidden" name="id" value={m.id} />
-          <button className="btn ghost small" type="submit">{u?.invitedAt ? "Resend" : "Invite"}</button>
+          <ConfirmButton className="btn ghost small" confirm="Yes, send it" pending="Sending…">{u?.invitedAt ? "Resend" : "Invite"}</ConfirmButton>
         </form>
       </div>
     );
@@ -396,7 +398,7 @@ async function StaffTab({ isAdmin, staff, requests, now, edit, confirm, removed 
         <div className="row" style={{ gap: 8 }}>
           {isAdmin && toInvite.length > 0 && (
             <form action={inviteStaff}>
-              <button className="btn primary small" type="submit">Invite {plural(toInvite.length, "person")}</button>
+              <ConfirmButton className="btn primary small" confirm={`Yes, email ${plural(toInvite.length, "person")}`} pending="Sending…">Invite {plural(toInvite.length, "person")}</ConfirmButton>
             </form>
           )}
           <details className="add">

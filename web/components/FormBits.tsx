@@ -25,14 +25,14 @@ export function SubmitButton({ children, pending, className = "btn primary", for
   useEffect(() => { if (!status.pending) setPressed(false); }, [status.pending]);
   const mine = status.pending && pressed;
   return (
-    <button {...rest} type="submit" formAction={formAction} onClick={(e) => { setPressed(true); rest.onClick?.(e); }} className={`${className}${mine ? " is-busy" : ""}`} disabled={status.pending || rest.disabled} aria-busy={mine || undefined}>
+    <button {...rest} type="submit" formAction={formAction} onClick={(e) => { rest.onClick?.(e); if (!e.defaultPrevented) setPressed(true); }} className={`${className}${mine ? " is-busy" : ""}`} disabled={status.pending || rest.disabled} aria-busy={mine || undefined}>
       {mine ? <><span className="spin" aria-hidden />{pending}</> : children}
     </button>
   );
 }
 
 /**
- * A button that asks once more before it acts ("Tap again to reject"), for steps that email
+ * A button that asks once more before it acts ("Yes, send it"), for steps that email
  * someone. The second tap within 4 seconds submits; otherwise it quietly resets.
  */
 export function ConfirmButton({ children, confirm, pending, className = "btn", formAction }: {
@@ -49,6 +49,7 @@ export function ConfirmButton({ children, confirm, pending, className = "btn", f
   const [pressed, setPressed] = useState(false);
   useEffect(() => { if (!status.pending) setPressed(false); }, [status.pending]);
   const mine = status.pending && pressed;
+  const armedAt = useRef(0);
   return (
     <button
       type="submit"
@@ -57,14 +58,58 @@ export function ConfirmButton({ children, confirm, pending, className = "btn", f
       disabled={status.pending}
       aria-live="polite"
       onClick={(e) => {
-        if (armed) { setPressed(true); return; } // second tap: let the form submit
+        // Second tap: let the form submit. A double-click isn't a second thought, so it doesn't count.
+        if (armed && Date.now() - armedAt.current > 400) { setPressed(true); return; }
         e.preventDefault();
+        if (armed) return;
+        armedAt.current = Date.now();
         setArmed(true);
         timer.current = setTimeout(() => setArmed(false), 4000);
       }}
     >
       {mine ? <><span className="spin" aria-hidden />{pending}</> : armed ? confirm : children}
     </button>
+  );
+}
+
+/**
+ * Approve and Reject on a waiting request. Either one first asks, in words, what's about to
+ * happen and to whom; nothing is saved or emailed until the "Yes" button is pressed.
+ */
+export function DecisionButtons({ approve, reject, who, when, emails }: {
+  approve: (form: FormData) => void | Promise<void>;
+  reject: (form: FormData) => void | Promise<void>;
+  who: string;
+  when: string;
+  emails: boolean;
+}) {
+  const [asking, setAsking] = useState<"approve" | "reject" | null>(null);
+  const askedAt = useRef(0);
+  const yes = useRef<HTMLDivElement>(null);
+  const { pending } = useFormStatus();
+  const ask = (what: "approve" | "reject") => (e: React.MouseEvent) => { e.preventDefault(); askedAt.current = Date.now(); setAsking(what); };
+  useEffect(() => { if (asking) yes.current?.querySelector<HTMLButtonElement>("button[type=submit]")?.focus({ preventScroll: true }); }, [asking]);
+
+  if (!asking) {
+    return (
+      <div className="ap-btns">
+        {/* Approve comes first so pressing Enter in the note asks to approve; CSS puts it on the right. */}
+        <button type="submit" className="btn primary" formAction={approve} onClick={ask("approve")}>Approve</button>
+        <button type="submit" className="btn" formAction={reject} onClick={ask("reject")}>Reject</button>
+      </div>
+    );
+  }
+  const ok = asking === "approve";
+  return (
+    <div className="ap-confirm" ref={yes} role="group" aria-label={ok ? "Confirm approval" : "Confirm rejection"} onKeyDown={(e) => { if (e.key === "Escape" && !pending) setAsking(null); }}>
+      <p role="status"><b>{ok ? "Approve" : "Reject"} {who}, {when}?</b> <span>{emails ? `${who} gets an email.` : "No email on file, so no email goes out."}</span></p>
+      <div className="ap-btns">
+        {/* A double-click on Approve lands here too, so the first moment doesn't count. */}
+        <SubmitButton key={asking} className={ok ? "btn primary" : "btn is-armed"} formAction={ok ? approve : reject} pending={ok ? "Approving…" : "Rejecting…"}
+          onClick={(e) => { if (Date.now() - askedAt.current < 400) e.preventDefault(); }}>{ok ? "Yes, approve" : "Yes, reject"}</SubmitButton>
+        <button type="button" className="btn" disabled={pending} onClick={() => setAsking(null)}>Go back</button>
+      </div>
+    </div>
   );
 }
 
