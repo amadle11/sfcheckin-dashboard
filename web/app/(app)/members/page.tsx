@@ -4,6 +4,7 @@ import {
   memberSummary, type MemberRow,
 } from "@/lib/members";
 import { MONTHS } from "@/lib/dates";
+import { fmtDay as shortDay } from "@/lib/timeOff";
 import { Kpi } from "@/components/Kpi";
 import { Bars, GroupedBars, TrendLine } from "@/components/Charts";
 import { CountTable } from "@/components/CountTable";
@@ -101,7 +102,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
       <div className="card section">
         <h3>Active members over time</h3>
         {trend.length > 1 ? (
-          <TrendLine rows={trend} x="date" y="active" label="Active members" />
+          <TrendLine rows={trend.map((r) => ({ ...r, date: shortDay(r.date, { month: "short", day: "numeric" }) }))} x="date" y="active" label="Active members" />
         ) : (
           <p className="small muted" style={{ margin: 0 }}>
             The app saves a count every day starting today, so this chart fills in over the coming weeks.

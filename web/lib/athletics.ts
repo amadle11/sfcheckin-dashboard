@@ -111,14 +111,15 @@ export interface CheckinRow {
   at: string; // club local time, YYYY-MM-DDTHH:MM:SS
 }
 
+// AT is a reserved word in BigQuery, so the time comes back as checkin_at.
 /** The latest check-ins by any Athletics member, last two weeks. */
 export async function recentAthleticsCheckins(a: AthleticsSettings, limit = 40): Promise<CheckinRow[]> {
   const rows = await query(`
     WITH ${ATH}
-    SELECT c.member_id, ath.name, FORMAT_DATETIME('%Y-%m-%dT%H:%M:%S', c.checkin_datetime) AS at
+    SELECT c.member_id, ath.name, FORMAT_DATETIME('%Y-%m-%dT%H:%M:%S', c.checkin_datetime) AS checkin_at
     FROM ${CHECKINS(`DATE_SUB(${TODAY}, INTERVAL 13 DAY)`)} c JOIN ath USING (member_id)
     ORDER BY c.checkin_datetime DESC LIMIT ${Math.max(1, Math.min(200, Math.round(limit)))}`, matchParams(a));
-  return rows.map((r) => ({ memberId: String(r.member_id), name: String(r.name || "Unknown"), at: String(r.at) }));
+  return rows.map((r) => ({ memberId: String(r.member_id), name: String(r.name || "Unknown"), at: String(r.checkin_at) }));
 }
 
 /** Athletics check-ins per week for the last 12 weeks (Monday start), with distinct members. */
@@ -182,7 +183,7 @@ export async function memberVisits(memberId: string): Promise<MemberVisits> {
   const since = `DATE_SUB(${TODAY}, INTERVAL 365 DAY)`;
   const [rows, wk] = await Promise.all([
     query(`
-      SELECT FORMAT_DATETIME('%Y-%m-%dT%H:%M:%S', checkin_datetime) AS at, station
+      SELECT FORMAT_DATETIME('%Y-%m-%dT%H:%M:%S', checkin_datetime) AS checkin_at, station
       FROM ${CHECKINS(since)} WHERE member_id = @id ORDER BY checkin_datetime DESC LIMIT 150`, { id: memberId }),
     query(`
       SELECT FORMAT_DATE('%Y-%m-%d', DATE_TRUNC(checkin_date, WEEK(MONDAY))) AS wk, COUNT(*) AS n
@@ -198,7 +199,7 @@ export async function memberVisits(memberId: string): Promise<MemberVisits> {
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     return { week: key, visits: byWeek.get(key) ?? 0 };
   });
-  return { weeks, recent: rows.map((r) => ({ at: String(r.at), station: (r.station as string) || null })) };
+  return { weeks, recent: rows.map((r) => ({ at: String(r.checkin_at), station: (r.station as string) || null })) };
 }
 
 // ------------------------------------------------------------------ settings + alerts
