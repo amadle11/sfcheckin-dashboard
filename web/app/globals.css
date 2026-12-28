@@ -88,11 +88,13 @@ html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-stopped { overflow: hidden; }
 
 /* ------------------------------------------------------------------ shell */
-.app { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.app { overflow-x: clip; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 .top {
   position: sticky; top: 0; z-index: 30; padding: env(safe-area-inset-top, 0px) var(--gut) 0;
   background: rgba(9, 10, 12, .8); -webkit-backdrop-filter: saturate(1.4) blur(18px); backdrop-filter: saturate(1.4) blur(18px);
   border-bottom: 1px solid var(--line);
+  /* Lines up with .main on windows wider than its 1640px. */
+  padding-inline: max(var(--gut), calc((100% - 1640px) / 2 + var(--gut)));
 }
 .top-row { display: flex; align-items: center; gap: 12px; height: var(--row-h); }
 .brand { display: flex; align-items: center; gap: 11px; margin-right: 28px; text-decoration: none; font-stretch: 122%; font-weight: 700; font-size: 14px; letter-spacing: -.01em; white-space: nowrap; }
@@ -186,10 +188,11 @@ html.lenis, html.lenis body { height: auto; }
 .bell-who li { display: flex; align-items: baseline; gap: 10px; color: var(--muted); }
 .bell-who li b { color: #fff; font-size: 16px; }
 .bell-who p { margin: 0; color: var(--muted); }
-.bell-stage { position: relative; overflow-x: clip; margin: auto 0; padding-top: 14px; }
+/* The bar and its light run to the window's edges, past the page's widest column; .app clips them. */
+.bell-stage { position: relative; margin: auto 0; padding-top: 14px; }
 .bell-stage > i { position: absolute; pointer-events: none; }
 .bell-bar, .plate-bar { height: calc(.124 * var(--u)); background: linear-gradient(180deg, #2b2e33, #eceef1 20%, #a4a8b0 38%, #30333a 74%, #6a6f78 96%, #1a1c20); }
-.bell-stage > .bell-bar { left: 0; right: 0; top: calc(14px + 1.03 * var(--u)); transform: translateY(-50%); }
+.bell-stage > .bell-bar { left: calc(50% - 50vw); right: calc(50% - 50vw); top: calc(14px + 1.03 * var(--u)); transform: translateY(-50%); }
 .bell-lamp {
   z-index: 0; top: -40px; height: calc(2.06 * var(--u) + 130px); width: calc(3.6 * var(--u));
   left: calc(var(--gut) + (100% - 2 * var(--gut)) / 8 * (var(--pick) + .5)); margin-left: calc(-1.8 * var(--u));
@@ -226,7 +229,7 @@ span.bell-day { cursor: default; }
 .bell-day.on::after { transform: none; }
 .quiet .bell-day::after { display: none; }
 @media (hover: hover) { button.bell-day:hover .plate-img { filter: brightness(1.05); } button.bell-day:hover .bell-label { color: #fff; } }
-.bell-glint { z-index: 2; left: 0; top: calc(14px + 1.03 * var(--u)); width: 30vw; height: calc(.124 * var(--u)); transform: translate(-100%, -50%); mix-blend-mode: plus-lighter; background: radial-gradient(50% 60% at 50% 25%, rgba(255, 255, 255, .95), rgba(255, 255, 255, .25) 50%, transparent); animation: glint 1.1s cubic-bezier(.5, 0, .3, 1) 1.75s both; }
+.bell-glint { z-index: 2; left: calc(50% - 50vw); top: calc(14px + 1.03 * var(--u)); width: 30vw; height: calc(.124 * var(--u)); transform: translate(-100%, -50%); mix-blend-mode: plus-lighter; background: radial-gradient(50% 60% at 50% 25%, rgba(255, 255, 255, .95), rgba(255, 255, 255, .25) 50%, transparent); animation: glint 1.1s cubic-bezier(.5, 0, .3, 1) 1.75s both; }
 @keyframes glint { to { transform: translate(110vw, -50%); } }
 @media (max-width: 900px) {
   .bell { --u: min(26vw, 16vh); }
