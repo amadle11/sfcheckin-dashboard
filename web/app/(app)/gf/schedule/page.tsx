@@ -4,7 +4,8 @@ import { getSettings } from "@/lib/settings";
 import { WEEK_ORDER, WEEKDAYS, areasFor, canScheduleArea, classesBetween, fmtTime, loadGf, parseWeek, weekStart, type GfClass, type GfData } from "@/lib/gf";
 import { addDays, fmtDay, today } from "@/lib/timeOff";
 import ViewSwitch from "@/components/ViewSwitch";
-import { InstructorSelect, shortName } from "@/components/GfBits";
+import { shortName } from "@/components/GfBits";
+import { ClassTypeSelect, GfOptionsProvider, InstructorSelect, type GfOptions } from "@/components/GfSelects";
 import type { GfArea, GfSlot } from "@/lib/types";
 import { addExtraClass, changeClass, endSlot, saveSlot } from "../actions";
 
@@ -41,8 +42,14 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     );
   }
 
+  // Every edit form picks from the same lists, so the page carries them once.
+  const options: GfOptions = {
+    types: data.types.map(({ id, name, areaId, active }) => ({ id, name, areaId, active })),
+    instructors: data.instructors.map(({ id, name, areaIds, active }) => ({ id, name, areaIds, active })),
+  };
+
   return (
-    <>
+    <GfOptionsProvider options={options}>
       <div className="page-head">
         <div>
           <h1>Schedule</h1>
@@ -65,7 +72,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
               ) : (
                 <>
                   <h3>Weekly class</h3>
-                  <SlotForm data={data} areas={shown} back={back} />
+                  <SlotForm areas={shown} back={back} />
                 </>
               )}
             </div>
@@ -86,7 +93,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       {view === "week"
         ? <WeekView data={data} areas={shown} week={week} now={now} q={q} selected={sp.c} back={back} weeksAhead={settings.groupFitness!.weeksAhead} user={user} />
         : <TemplateView data={data} areas={shown} now={now} q={q} edit={sp.edit} back={back} />}
-    </>
+    </GfOptionsProvider>
   );
 }
 
@@ -193,7 +200,7 @@ function ClassPanel({ c, data, back, close, canEdit, q }: { c: GfClass; data: Gf
           {c.change && <input type="hidden" name="changeId" value={c.change.id} />}
           <div className="field">
             <label htmlFor="gf-inst">Who teaches it this day</label>
-            <InstructorSelect id="gf-inst" instructors={data.instructors} areaId={c.areaId} value={c.instructorId} />
+            <InstructorSelect id="gf-inst" areaId={c.areaId} value={c.instructorId} />
           </div>
           <div className="form-grid two">
             <div className="field">
@@ -227,7 +234,7 @@ function ExtraForm({ data, areas, back, date }: { data: GfData; areas: GfArea[];
       <input type="hidden" name="back" value={back} />
       <div className="field">
         <label htmlFor="x-type">Class</label>
-        <ClassTypeSelect id="x-type" data={data} areas={areas} />
+        <ClassTypeSelect id="x-type" areas={areas} />
       </div>
       <div className="form-grid">
         <div className="field"><label htmlFor="x-date">Date</label><input id="x-date" name="date" type="date" defaultValue={date} required /></div>
@@ -236,7 +243,7 @@ function ExtraForm({ data, areas, back, date }: { data: GfData; areas: GfArea[];
       </div>
       <div className="field">
         <label htmlFor="x-inst">Instructor</label>
-        <InstructorSelect id="x-inst" instructors={data.instructors} areaId={areas.length === 1 ? areas[0].id : undefined} />
+        <InstructorSelect id="x-inst" areaId={areas.length === 1 ? areas[0].id : undefined} />
       </div>
       <div className="field"><label htmlFor="x-note">Note</label><input id="x-note" name="note" type="text" maxLength={200} placeholder="Optional" /></div>
       <button className="btn primary" type="submit">Add class</button>
@@ -244,21 +251,9 @@ function ExtraForm({ data, areas, back, date }: { data: GfData; areas: GfArea[];
   );
 }
 
-function ClassTypeSelect({ id, data, areas, value }: { id: string; data: GfData; areas: GfArea[]; value?: string }) {
-  return (
-    <select id={id} name="classTypeId" defaultValue={value ?? ""} required>
-      <option value="" disabled>Pick a class</option>
-      {areas.map((a) => {
-        const types = data.types.filter((t) => t.areaId === a.id && (t.active || t.id === value));
-        return types.length ? <optgroup key={a.id} label={a.name}>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup> : null;
-      })}
-    </select>
-  );
-}
-
 // ------------------------------------------------------------------ template
 
-function SlotForm({ data, areas, back, slot, now }: { data: GfData; areas: GfArea[]; back: string; slot?: GfSlot; now?: string }) {
+function SlotForm({ areas, back, slot, now }: { areas: GfArea[]; back: string; slot?: GfSlot; now?: string }) {
   const k = slot?.id ?? "new";
   const start = slot && now ? (slot.from > now ? slot.from : weekStart(addDays(now, 7))) : weekStart(addDays(today(), 7));
   return (
@@ -267,7 +262,7 @@ function SlotForm({ data, areas, back, slot, now }: { data: GfData; areas: GfAre
       {slot && <input type="hidden" name="id" value={slot.id} />}
       <div className="field">
         <label htmlFor={`s-type-${k}`}>Class</label>
-        <ClassTypeSelect id={`s-type-${k}`} data={data} areas={areas} value={slot?.classTypeId} />
+        <ClassTypeSelect id={`s-type-${k}`} areas={areas} value={slot?.classTypeId} />
       </div>
       <div className="form-grid">
         <div className="field">
@@ -281,7 +276,7 @@ function SlotForm({ data, areas, back, slot, now }: { data: GfData; areas: GfAre
       </div>
       <div className="field">
         <label htmlFor={`s-inst-${k}`}>Instructor</label>
-        <InstructorSelect id={`s-inst-${k}`} instructors={data.instructors} areaId={slot?.areaId} value={slot?.instructorId} />
+        <InstructorSelect id={`s-inst-${k}`} areaId={slot?.areaId} value={slot?.instructorId} />
       </div>
       <div className="field">
         <label htmlFor={`s-from-${k}`}>{slot ? "Change starts" : "First class"}</label>
@@ -325,7 +320,7 @@ function TemplateView({ data, areas, now, q, edit, back }: { data: GfData; areas
                           <summary className="btn small">Edit</summary>
                           <div className="card pop">
                             <h3>{typeName(s.classTypeId)}</h3>
-                            <SlotForm data={data} areas={[a]} back={back} slot={s} now={now} />
+                            <SlotForm areas={[a]} back={back} slot={s} now={now} />
                             <form action={endSlot} className="remove gf-end">
                               <input type="hidden" name="back" value={back} />
                               <input type="hidden" name="id" value={s.id} />

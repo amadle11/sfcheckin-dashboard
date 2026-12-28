@@ -8,17 +8,20 @@ export const PROJECT = process.env.BQ_PROJECT || "sigfit";
 const CLEAN = `\`${PROJECT}.checkInData.checkin_clean\``;
 const RAW = `\`${PROJECT}.checkInData.checkins_raw\``;
 const LAST_LOADED = `SELECT FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', MAX(loaded_at)) AS last_loaded FROM ${RAW}`;
-// Results are fresh for 10 minutes. After that a page still gets the last result right away
-// while a new one loads in the background, for up to 6 hours (the data changes hourly at most).
+// Results are remembered for 10 minutes, all of them together: when the time is up every query
+// asks again, so the numbers on one page always come from the same moment. If BigQuery takes
+// longer than a few seconds to answer, the last result (up to 6 hours old) is shown instead.
 const FRESH_MS = 10 * 60 * 1000;
 const STALE_MS = 6 * 60 * 60 * 1000;
+const WAIT_MS = 4000;
 
 export type Params = Record<string, string | number | string[]>;
 export type Row = Record<string, unknown>;
 
 const g = globalThis as unknown as {
   __bq?: Promise<import("@google-cloud/bigquery").BigQuery>;
-  __bqCache?: Map<string, { at: number; rows: Row[] }>;
+  __bqCache?: Map<string, { at: number; round: number; rows: Row[] }>;
+  __bqRound?: { n: number; at: number };
   __bqInflight?: Map<string, Promise<Row[]>>;
 };
 
@@ -40,18 +43,27 @@ async function run(sql: string, params: Params): Promise<Row[]> {
   );
 }
 
+const nextRound = () => (g.__bqRound = { n: (g.__bqRound?.n ?? 0) + 1, at: Date.now() });
+
+function currentRound(): number {
+  const r = g.__bqRound;
+  return (r && Date.now() - r.at < FRESH_MS ? r : nextRound()).n;
+}
+
 /** Runs a query once even when several pages ask for it at the same moment, and remembers the result. */
-function load(key: string, sql: string, params: Params): Promise<Row[]> {
+function load(key: string, round: number, sql: string, params: Params): Promise<Row[]> {
   const inflight = (g.__bqInflight ??= new Map());
-  let p = inflight.get(key);
+  const id = `${round} ${key}`;
+  let p = inflight.get(id);
   if (!p) {
     p = run(sql, params)
       .then((rows) => {
-        g.__bqCache!.set(key, { at: Date.now(), rows });
+        // A slow answer from an earlier round never replaces a newer one.
+        if ((g.__bqCache!.get(key)?.round ?? 0) <= round) g.__bqCache!.set(key, { at: Date.now(), round, rows });
         return rows;
       })
-      .finally(() => inflight.delete(key));
-    inflight.set(key, p);
+      .finally(() => inflight.delete(id));
+    inflight.set(id, p);
   }
   return p;
 }
@@ -60,19 +72,24 @@ export async function query<T extends Row>(sql: string, params: Params = {}, opt
   const cache = (g.__bqCache ??= new Map());
   const key = sql + JSON.stringify(params);
   if (opts.fresh) return (await run(sql, params)) as T[];
+  const round = currentRound();
   const hit = cache.get(key);
-  const age = hit ? Date.now() - hit.at : Infinity;
-  if (hit && age < FRESH_MS) return hit.rows as T[];
-  if (hit && age < STALE_MS) {
-    load(key, sql, params).catch((err) => console.error("[bigquery] background refresh", err));
-    return hit.rows as T[];
-  }
-  return (await load(key, sql, params)) as T[];
+  if (hit?.round === round) return hit.rows as T[];
+  const loading = load(key, round, sql, params);
+  if (!hit || Date.now() - hit.at > STALE_MS) return (await loading) as T[];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const last = new Promise<Row[]>((resolve) => { timer = setTimeout(() => resolve(hit.rows), WAIT_MS); });
+  const answer = loading.catch((err) => {
+    console.error("[bigquery] refresh", err);
+    return hit.rows;
+  });
+  return (await Promise.race([answer, last]).finally(() => clearTimeout(timer))) as T[];
 }
 
 /** Drops remembered results so pages show newly loaded data right away. */
 export function clearQueryCache() {
   g.__bqCache?.clear();
+  nextRound();
 }
 
 export const num = (v: unknown) => Number(v ?? 0);

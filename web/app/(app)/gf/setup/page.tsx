@@ -2,7 +2,8 @@ import Link from "next/link";
 import { requirePage } from "@/lib/access";
 import { getSettings } from "@/lib/settings";
 import { loadGf } from "@/lib/gf";
-import { fmtDay, today } from "@/lib/timeOff";
+import { gfFirstDates, SHEET_START } from "@/lib/groupFitness";
+import { addDays, fmtDay, today } from "@/lib/timeOff";
 import type { GfArea, GfClassType, GfInstructor } from "@/lib/types";
 import PendingButton from "@/components/PendingButton";
 import { runImport, saveArea, saveClassType, saveGfSettings, saveInstructor } from "../actions";
@@ -25,6 +26,8 @@ export default async function GfSetupPage({ searchParams }: { searchParams: Prom
   const empty = data.areas.length === 0;
   const tab = TABS.find((t) => t.key === sp.tab)?.key ?? (empty ? "import" : "instructors");
   const gf = settings.groupFitness!;
+  // The page still works without the attendance sheet; the column just says so.
+  const ran = tab === "classes" ? await gfFirstDates().catch((err) => { console.error("[gf setup] first dates", err); return null; }) : null;
 
   return (
     <>
@@ -42,7 +45,7 @@ export default async function GfSetupPage({ searchParams }: { searchParams: Prom
       </nav>
 
       {tab === "instructors" && <Instructors data={data.instructors} areas={data.areas} />}
-      {tab === "classes" && <Classes types={data.types} areas={data.areas} />}
+      {tab === "classes" && <Classes types={data.types} areas={data.areas} ran={ran} />}
       {tab === "areas" && <Areas areas={data.areas} />}
       {tab === "import" && (
         <div className="grid-2 gf-sheets">
@@ -174,13 +177,22 @@ function ClassForm({ t, areas }: { t?: GfClassType; areas: GfArea[] }) {
   );
 }
 
-function Classes({ types, areas }: { types: GfClassType[]; areas: GfArea[] }) {
-  // The start date is optional, so its column only shows once a class has one.
-  const dated = types.some((t) => t.firstDate);
+/** The date set under Edit, otherwise the first day the class ran on the attendance sheet. */
+function FirstClass({ t, ran }: { t: GfClassType; ran: Record<string, string> | null }) {
+  const day = (d: string) => fmtDay(d, { month: "short", day: "numeric", year: "numeric" });
+  if (t.firstDate) return <>{day(t.firstDate)}</>;
+  if (!ran) return <span className="muted">Can&apos;t load the sheet</span>;
+  const first = ran[t.name.trim().replace(/\s+/g, " ").toLowerCase()];
+  if (!first) return <span className="muted">Not on the sheet yet</span>;
+  // In the sheet's first week we can't tell a new class from one that was already running.
+  return <>{day(first)}{first < addDays(SHEET_START, 7) && <span className="muted"> or earlier</span>}</>;
+}
+
+function Classes({ types, areas, ran }: { types: GfClassType[]; areas: GfArea[]; ran: Record<string, string> | null }) {
   return (
     <>
       <div className="row gf-tab-head">
-        <p className="small muted">&ldquo;Report as&rdquo; is the name a class goes by in reports. It&apos;s the class&apos;s own name until you group it, e.g. Spin x Sculpt under Cycling.</p>
+        <p className="small muted">&ldquo;Report as&rdquo; is the name a class goes by in reports. It&apos;s the class&apos;s own name until you group it, e.g. Spin x Sculpt under Cycling. &ldquo;First class&rdquo; comes from the attendance sheet, which starts May 29, 2025, unless you set a date under Edit.</p>
         {areas.length > 0 && (
           <details className="add">
             <summary className="btn primary">+ Class</summary>
@@ -192,14 +204,14 @@ function Classes({ types, areas }: { types: GfClassType[]; areas: GfArea[] }) {
         const list = types.filter((t) => t.areaId === a.id);
         return (
           <div key={a.id} className="card table-wrap flush section">
-            <table className="people">
-              <thead><tr><th>{a.name} <span className="muted">{list.filter((t) => t.active).length}</span></th><th>Report as</th>{dated && <th>First class</th>}<th></th></tr></thead>
+            <table className="people classes">
+              <thead><tr><th>{a.name} <span className="muted">{list.filter((t) => t.active).length}</span></th><th>Report as</th><th>First class</th><th></th></tr></thead>
               <tbody>
                 {list.map((t) => (
                   <tr key={t.id} className={t.active ? "" : "inactive"}>
-                    <td><b>{t.name}</b>{!t.active && <span className="pill" style={{ marginLeft: 8 }}>Retired</span>}</td>
+                    <td><b>{t.name}</b>{!t.active && <span className="pill" style={{ marginLeft: 8 }}>Retired</span>}{t.reportGroup && <div className="small muted as">Reported as {t.reportGroup}</div>}</td>
                     <td className="small">{t.reportGroup ?? <span className="muted">{t.name}</span>}</td>
-                    {dated && <td className="small">{t.firstDate ? fmtDay(t.firstDate, { month: "short", day: "numeric", year: "numeric" }) : <span className="muted">Not set</span>}</td>}
+                    <td className="small"><FirstClass t={t} ran={ran} /></td>
                     <td className="actions-cell">
                       <details className="add">
                         <summary className="btn small">Edit</summary>

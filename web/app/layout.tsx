@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
+import TabFeedback from "@/components/TabFeedback";
 import Motion from "@/components/Motion";
 import "./globals.css";
 
@@ -26,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <Motion />
+        <Suspense><TabFeedback /></Suspense>
       </body>
     </html>
   );

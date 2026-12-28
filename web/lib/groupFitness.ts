@@ -15,6 +15,17 @@ function filter(area: string | null) {
 }
 const params = (start: string, end: string, area: string | null) => ({ start, end, ...(area ? { area } : {}) });
 
+/** The attendance sheet's first day. A class already running then has no known first date. */
+export const SHEET_START = "2025-05-29";
+
+/** The first day each class ran, by lowercase class name, from the attendance sheet. */
+export async function gfFirstDates(): Promise<Record<string, string>> {
+  const rows = await query(`
+    SELECT LOWER(TRIM(REGEXP_REPLACE(class_name, r'\\s+', ' '))) AS name, FORMAT_DATE('%Y-%m-%d', MIN(class_date)) AS first_date
+    FROM ${G} WHERE NOT IFNULL(cancelled, FALSE) AND class_date < ${TODAY} AND class_name IS NOT NULL GROUP BY name`);
+  return Object.fromEntries(rows.map((r) => [String(r.name), String(r.first_date)]));
+}
+
 export interface GfSummary {
   scheduled: number;
   held: number;

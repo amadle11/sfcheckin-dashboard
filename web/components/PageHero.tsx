@@ -26,7 +26,7 @@ export function HeroStat({ label, value, foot, href, hot }: { label: string; val
   const body = (
     <>
       <span className="hs-label">{label}</span>
-      <span className={`hs-num${typeof value === "number" ? "" : " txt"}`} {...(typeof value === "number" ? { "data-count": "" } : {})}>{value}</span>
+      <span className={`hs-num${typeof value === "number" ? "" : " txt"}`}>{value}</span>
       {foot && <span className="hs-foot">{foot}</span>}
     </>
   );
