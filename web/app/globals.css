@@ -263,6 +263,7 @@ span.bell-day { cursor: default; }
 .card > h2, .card > h3 { margin-bottom: var(--s4); }
 .card-col { display: flex; flex-direction: column; }
 .grid { display: grid; gap: var(--s4); }
+.stat-row { margin-bottom: var(--s4); }
 .grid-2 { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
 .grid-3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .grid-4 { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
