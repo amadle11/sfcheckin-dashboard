@@ -1,3 +1,4 @@
+import { fmtDay } from "@/lib/timeOff";
 import { requirePage } from "@/lib/access";
 import { memberSummary, pastDueByType, pastDueTrend } from "@/lib/members";
 import { Kpi } from "@/components/Kpi";
@@ -36,7 +37,7 @@ export default async function BillingPage() {
       </div>
       <div className="card section">
         <h3>Past-due balance over time</h3>
-        {trend.length > 1 ? <TrendLine rows={trend} x="date" y="balance" label="Past-due balance" /> :
+        {trend.length > 1 ? <TrendLine rows={trend.map((r) => ({ ...r, date: fmtDay(r.date, { month: "short", day: "numeric" }) }))} x="date" y="balance" label="Past-due balance" /> :
           <p className="small muted" style={{ margin: 0 }}>Saved daily starting today, so this fills in over the coming weeks.</p>}
       </div>
       <div className="card section table-wrap">
