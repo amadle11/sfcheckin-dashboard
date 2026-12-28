@@ -1,3 +1,4 @@
+import LazyDetails from "@/components/LazyDetails";
 import Link from "next/link";
 import { requirePage } from "@/lib/access";
 import { getSettings } from "@/lib/settings";
@@ -316,8 +317,7 @@ function TemplateView({ data, areas, now, q, edit, back }: { data: GfData; areas
                           {s.from > now ? <span className="pill">From {fmtDay(s.from, { month: "short", day: "numeric" })}</span> : null}
                           {s.to ? <span className="pill">Until {fmtDay(s.to, { month: "short", day: "numeric" })}</span> : null}
                         </span>
-                        <details className="add" open={s.id === edit}>
-                          <summary className="btn small">Edit</summary>
+                        <LazyDetails className="add" open={s.id === edit} summary={<summary className="btn small">Edit</summary>}>
                           <div className="card pop">
                             <h3>{typeName(s.classTypeId)}</h3>
                             <SlotForm areas={[a]} back={back} slot={s} now={now} />
@@ -329,7 +329,7 @@ function TemplateView({ data, areas, now, q, edit, back }: { data: GfData; areas
                               <button className="btn danger small" type="submit">Take off template</button>
                             </form>
                           </div>
-                        </details>
+                        </LazyDetails>
                       </li>
                     ))}
                   </ul>

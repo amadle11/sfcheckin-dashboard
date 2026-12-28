@@ -1,6 +1,6 @@
 "use client";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const ROWS = ".tabs, .pills, .seg-links, .switch, .side-nav";
 /** If a page never answers, the tabs go back to showing where you really are. */
@@ -11,6 +11,13 @@ const clear = () => {
 };
 
 /**
+ * A big page can arrive in pieces, and React then sometimes stops waiting for the last piece: the
+ * page is here, but nothing changes until the next press. Any small update makes React look again,
+ * so one follows each press a few times. The gaps double so a slow phone can finish drawing.
+ */
+const NUDGES = [250, 500, 1000, 2000, 4000, 8000];
+
+/**
  * Tabs answer the first press. The tab you press lights up and the old content dims right away,
  * while the server is still putting the new page together. It only sets data attributes, which
  * React doesn't manage, and globals.css does the rest.
@@ -19,15 +26,25 @@ export default function TabFeedback() {
   const path = usePathname();
   const search = useSearchParams().toString();
 
-  useEffect(clear, [path, search]);
+  const [, nudge] = useState(0);
+  const nudges = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    clear();
+    nudges.current.forEach(clearTimeout);
+  }, [path, search]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const press = (e: MouseEvent) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const link = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[href]");
-      const row = link?.closest(ROWS);
-      if (!link || !row || link.target === "_blank" || link.href === window.location.href) return;
+      if (!link || link.target === "_blank" || link.href === window.location.href) return;
+      nudges.current.forEach(clearTimeout);
+      nudges.current = NUDGES.map((ms) => setTimeout(() => nudge((n) => n + 1), ms));
+
+      const row = link.closest(ROWS);
+      if (!row) return;
       clear();
       link.setAttribute("data-going", "");
       row.setAttribute("data-going", "");
@@ -35,7 +52,7 @@ export default function TabFeedback() {
       timer = setTimeout(clear, GIVE_UP);
     };
     document.addEventListener("click", press, true);
-    return () => { clearTimeout(timer); document.removeEventListener("click", press, true); };
+    return () => { clearTimeout(timer); nudges.current.forEach(clearTimeout); document.removeEventListener("click", press, true); };
   }, []);
 
   return null;

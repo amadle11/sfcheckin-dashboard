@@ -20,8 +20,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // The font and the plate pictures: kept on the phone for a week so Home opens instantly.
-      { source: "/:dir(fonts|steel)/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
+      // The font: kept on the phone for a week so pages open instantly.
+      { source: "/fonts/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
     ];
   },
 };
