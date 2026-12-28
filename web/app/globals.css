@@ -1,7 +1,7 @@
-/* Signature Fitness app: "the loaded bar". One world, a barbell in black steel under a single light.
+/* Signature Fitness app: black steel under a single light.
    - Black steel for surfaces, silver for what's current or important, red only for "today",
      "needs you" and the main action. Brass is the third metal: waiting, and warnings.
-   - The one big moment is the barbell on Home. Everything else only fades up, lit from above.
+   - Pictures stay small and say what the section is about. Things only fade up, lit from above.
    - One typeface, Mona Sans: wide and heavy for titles and numbers, normal width for text.
    Brand: red PMS 185 C #ED1B2F, rich black, metallic silver #8E8F90. */
 @font-face {
@@ -113,7 +113,7 @@ html.lenis, html.lenis body { height: auto; }
 .user-btn:hover { background: var(--hover); }
 .user-chev { color: var(--muted); transition: transform .25s var(--ease); }
 .user-btn[aria-expanded="true"] .user-chev { transform: rotate(180deg); }
-/* A person's initial sits on a small plate. */
+/* A person's initials on a small disc. */
 .avatar-sm, .avatar, .av {
   display: inline-grid; place-items: center; flex-shrink: 0; border-radius: 50%; color: #f1f2f4; font-weight: 600;
   background: radial-gradient(circle at 50% 0%, #4a4f59, #24272d 72%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), inset 0 0 0 3px rgba(0, 0, 0, .28);
@@ -175,73 +175,46 @@ html.lenis, html.lenis body { height: auto; }
   h1 { font-size: 26px; }
 }
 
-/* ------------------------------------------------------------------ Home: the loaded bar
-   Everything in the scene is measured in --u, the radius of the biggest plate. The plate pictures
-   are drawn at that same scale, so the hole in every plate sits on the bar whatever its size. */
-.bell { --u: clamp(120px, min(15vw, 28vh), 290px); position: relative; display: flex; flex-direction: column; margin: 0 calc(-1 * var(--gut)) var(--s8); }
-.bell.tall { min-height: calc(100dvh - var(--top-h) - 102px); margin-bottom: 0; }
-.bell-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 0 var(--gut); }
-.bell h1 { font-size: clamp(28px, 3vw, 42px); padding-bottom: .08em; }
-.bell-date { margin: 4px 0 0; color: var(--muted); }
-.bell-who { min-height: 58px; padding: 18px var(--gut) 0; animation: light-up .35s ease-out; }
-.bell-who ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 34px; }
-.bell-who li { display: flex; align-items: baseline; gap: 10px; color: var(--muted); }
-.bell-who li b { color: #fff; font-size: 16px; }
-.bell-who p { margin: 0; color: var(--muted); }
-/* The bar and its light run to the window's edges, past the page's widest column; .app clips them. */
-.bell-stage { position: relative; margin: auto 0; padding-top: 14px; }
-.bell-stage > i { position: absolute; pointer-events: none; }
-.bell-bar, .plate-bar { height: calc(.124 * var(--u)); background: linear-gradient(180deg, #2b2e33, #eceef1 20%, #a4a8b0 38%, #30333a 74%, #6a6f78 96%, #1a1c20); }
-.bell-stage > .bell-bar { left: calc(50% - 50vw); right: calc(50% - 50vw); top: calc(14px + 1.03 * var(--u)); transform: translateY(-50%); }
-.bell-lamp {
-  z-index: 0; top: -40px; height: calc(2.06 * var(--u) + 130px); width: calc(3.6 * var(--u));
-  left: calc(var(--gut) + (100% - 2 * var(--gut)) / 8 * (var(--pick) + .5)); margin-left: calc(-1.8 * var(--u));
-  background: radial-gradient(50% 50% at 50% 52%, rgba(196, 206, 224, .2), rgba(196, 206, 224, .05) 55%, transparent); transition: left .6s var(--ease);
-}
-.bell-days { position: relative; display: flex; padding: 0 var(--gut); }
-.bell-day { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; text-align: center; cursor: pointer; }
-span.bell-day { cursor: default; }
-.bell-day:focus-visible { outline: none; }
-.bell-day:focus-visible .bell-label { outline: 2px solid var(--silver); border-radius: 8px; }
-.plate { position: relative; display: block; width: 100%; height: calc(2.06 * var(--u)); pointer-events: none; }
-.plate-in { position: absolute; inset: 0; animation: load 1s both; animation-delay: calc(.1s + var(--i) * .085s); }
-.plate-img { position: absolute; left: 50%; top: 50%; max-width: none; width: calc((var(--r) * .68 + .22) * var(--u)); height: calc((var(--r) * 2 + .06) * var(--u)); transform: translate(-50%, -50%); transition: filter .4s; }
-.plate-img.clip { width: calc(.3 * var(--u)); height: calc(.34 * var(--u)); }
-.plate-bar { position: absolute; left: calc(50% + .075 * var(--u)); top: 50%; width: 200vw; transform: translateY(-50%); border-radius: calc(.02 * var(--u)) 0 0 calc(.02 * var(--u)) / 50% 0 0 50%; }
-.plate:has(.clip) .plate-bar { left: calc(50% + .044 * var(--u)); }
-/* A plate is pushed on from the open end, meets the one before it, and rocks back a hair. */
-@keyframes load {
-  0% { transform: translateX(105vw); animation-timing-function: cubic-bezier(.25, .6, .35, 1); }
-  72% { transform: translateX(calc(-.035 * var(--u))); animation-timing-function: ease-out; }
-  86% { transform: translateX(calc(.012 * var(--u))); animation-timing-function: ease-in-out; }
-  100% { transform: none; }
-}
-.bell-day:not(.on) .plate-img { filter: brightness(.85); }
-.quiet .bell-day .plate-img { filter: none; }
-.bell-day.on .plate-img { filter: brightness(1.12); }
-.bell-label { display: flex; flex-direction: column; gap: 1px; padding: 12px 10px 8px; font-size: 13.5px; transition: color .25s; animation: light-up .5s ease-out .75s both; }
-.bell-label b { font-size: 15px; color: var(--silver); font-weight: 600; white-space: nowrap; }
-.bell-label i { font-style: normal; font-weight: 400; color: var(--faint); }
-.bell-day.on .bell-label { color: #fff; }
-.bell-day.on .bell-label b { color: #fff; }
-.bell-day.none .bell-label { color: var(--faint); }
-.bell-day::after { content: ""; width: 28px; height: 2px; border-radius: 2px; background: var(--red); transform: scaleX(0); transition: transform .4s var(--ease); animation: light-up .5s ease-out .75s backwards; }
-.bell-day.on::after { transform: none; }
-.quiet .bell-day::after { display: none; }
-@media (hover: hover) { button.bell-day:hover .plate-img { filter: brightness(1.05); } button.bell-day:hover .bell-label { color: #fff; } }
-.bell-glint { z-index: 2; left: calc(50% - 50vw); top: calc(14px + 1.03 * var(--u)); width: 30vw; height: calc(.124 * var(--u)); transform: translate(-100%, -50%); mix-blend-mode: plus-lighter; background: radial-gradient(50% 60% at 50% 25%, rgba(255, 255, 255, .95), rgba(255, 255, 255, .25) 50%, transparent); animation: glint 1.1s cubic-bezier(.5, 0, .3, 1) 1.75s both; }
-@keyframes glint { to { transform: translate(110vw, -50%); } }
-@media (max-width: 900px) {
-  .bell { --u: min(26vw, 16vh); }
-  .bell.tall { min-height: calc(100dvh - var(--top-h) - var(--tab-h) - var(--safe-b) - 42px); }
-  .bell h1 { font-size: 30px; }
-  .bell-who { min-height: 92px; padding-top: 16px; }
-  .bell-who ul { gap: 6px 18px; }
-  .bell-who ul:has(span) { flex-direction: column; }
-  .bell-label { padding: 12px 0 8px; font-size: 11.5px; }
-  .bell-label b { display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.25; }
-  .bell-label i { font-size: 12px; min-height: 1.25em; }
-  .bell-day:first-child .bell-label b::after { content: ""; min-height: 1.2em; }
+/* ------------------------------------------------------------------ Home: who's off
+   One small card: a calendar page for the picked day, the names, then a week of initials. */
+.who { display: flex; align-items: center; gap: var(--s5); padding: 14px 16px; margin-bottom: var(--s8); }
+.who-day { flex: 1 1 260px; min-width: 0; display: flex; align-items: center; gap: 14px; }
+.leaf { flex-shrink: 0; width: 46px; border-radius: 10px; overflow: hidden; text-align: center; background: linear-gradient(180deg, #f4f5f7, #cdd1d8); color: #15171b; box-shadow: 0 6px 14px -6px #000; transform-origin: 50% 0; animation: leaf .32s var(--ease); }
+.leaf i { display: block; padding: 2px 0 1px; font-style: normal; font-size: 11px; font-weight: 600; color: #fff; background: #4a4f59; }
+.leaf.now i { background: var(--red-btn); }
+.leaf b { display: block; font-size: 21px; font-weight: 800; font-stretch: 112%; line-height: 30px; }
+@keyframes leaf { from { transform: perspective(240px) rotateX(-70deg); opacity: 0; } }
+.who-names { min-width: 0; }
+.who-names h2 { margin: 0; font-size: 16px; }
+.who-names ul { list-style: none; margin: 3px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 16px; }
+.who-names li, .who-names p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.who-names p { margin-top: 3px; }
+.who-names li b { color: var(--text); font-weight: 600; }
+.who-week { flex: 0 1 640px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; }
+.who-week button { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 62px; padding: 8px 2px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; transition: background .15s, color .15s; }
+.who-week button.on { color: #fff; background: rgba(255, 255, 255, .075); box-shadow: inset 0 0 0 1px var(--line); }
+.who-week .wd { white-space: nowrap; }
+.who-week .wd b { font-weight: 600; }
+.who-week .av { margin-left: -3px; }
+.who-week .av:first-child { margin-left: 0; }
+.who-week .tally { display: none; }
+.who-week .in { display: grid; place-items: center; height: 26px; color: var(--faint); }
+@media (hover: hover) { .who-week button:not(.on):hover { color: #fff; background: var(--hover); } }
+.who-link { flex-shrink: 0; padding: 8px 4px; font-size: 13.5px; font-weight: 500; text-decoration: none; color: var(--muted); }
+.who-link:hover { color: #fff; }
+@media (max-width: 1100px) { .who { flex-wrap: wrap; gap: 10px var(--s4); } .who-day { order: 0; } .who-link { order: 1; } .who-week { order: 2; flex: 1 0 100%; } }
+@media (max-width: 640px) {
+  .who { padding: 14px; margin-bottom: var(--s6); }
+  .who-day { flex-basis: 100%; }
+  .who-names h2 { padding-right: 84px; }
+  .who-link { position: absolute; top: 7px; right: 14px; }
+  .who-week { margin: 0 -6px; width: calc(100% + 12px); flex-basis: calc(100% + 12px); gap: 0; }
+  .who-week button { font-size: 11.5px; }
+  .who-week .wd { display: flex; flex-direction: column; align-items: center; line-height: 1.3; }
+  .who-week button:first-child .wd::after { content: attr(data-day); font-weight: 600; }
+  .who-week .tally { display: inline-flex; }
+  .who-week .tally .av { font-size: 12px; }
+  .who-week .tally + .avs { display: none; }
 }
 
 /* ------------------------------------------------------------------ page */
@@ -419,7 +392,7 @@ table.dense td { padding: 9px 10px; }
 .scroll-y { max-height: 380px; overflow-y: auto; }
 .scroll-y th, .scroll-fill th { position: sticky; top: 0; background: #131519; z-index: 1; }
 tr.row-focus td { background: var(--brass-soft); }
-/* a small loaded bar: thin steel with a red plate at the end */
+/* a thin bar with a red mark at the end */
 .hbar, .totals .bar { position: relative; display: inline-block; vertical-align: middle; height: 4px; min-width: 5px; border-radius: 2px; background: linear-gradient(180deg, #c9cdd4, #6d737e); transform-origin: left; animation: grow .8s var(--ease) both; }
 .hbar::after, .totals .bar::after { content: ""; position: absolute; right: 0; top: 50%; width: 4px; height: 14px; margin-top: -7px; border-radius: 1.5px; background: linear-gradient(180deg, #ff4c5e, #b40f20); }
 @keyframes grow { from { transform: scaleX(0); } }
@@ -541,15 +514,9 @@ details.add.section :is(.card, form) { max-width: 640px; }
 .empty-state h2 { margin: 0 0 6px; }
 .empty-state p { margin: 0; }
 
-/* ------------------------------------------------------------------ sign-in: the plate, head on */
+/* ------------------------------------------------------------------ sign-in */
 .center-page { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px calc(24px + var(--safe-b)); }
-.signin-bg { position: relative; overflow: hidden; isolation: isolate; }
-.signin-plate { position: absolute; z-index: -1; left: 50%; top: 50%; width: max(118vh, 940px); aspect-ratio: 1; transform: translate(-50%, -50%); animation: light-up 1.2s ease-out both; }
-.signin-plate img { width: 100%; height: 100%; animation: seat 1.6s var(--ease) both; }
-@keyframes seat { from { transform: rotate(-38deg) scale(1.05); } }
-/* light sweeping round the steel */
-.signin-plate::after { content: ""; position: absolute; inset: 1.5%; border-radius: 50%; mix-blend-mode: overlay; background: conic-gradient(from 20deg, transparent, rgba(255, 255, 255, .55) 9%, transparent 19% 50%, rgba(255, 255, 255, .5) 59%, transparent 69%); animation: turn 26s linear infinite; }
-@keyframes turn { to { transform: rotate(360deg); } }
+.signin-bg { background: radial-gradient(60% 50% at 50% 0%, rgba(196, 206, 224, .11), transparent); }
 .signin-card { width: 100%; max-width: 372px; text-align: center; padding: 34px 28px 28px; border-radius: 24px; background: rgba(12, 13, 16, .82); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 0 0 1px var(--border), 0 50px 100px -20px #000; animation: light-up .6s ease-out both; }
 .signin-card img { display: block; width: 74px; margin: 0 auto 16px; }
 .signin-card h1 { font-size: 28px; margin: 14px 0 6px; }
@@ -558,7 +525,6 @@ details.add.section :is(.card, form) { max-width: 640px; }
 .signin-card input[type=email] { text-align: center; }
 .or { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 13px; margin: 18px 0; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-@media (max-width: 900px) { .signin-plate { width: 215vw; } }
 
 /* ------------------------------------------------------------------ time off */
 .req-when { font-weight: 600; font-size: 15px; }
@@ -1006,6 +972,5 @@ a.gf-cls:hover { background: rgba(255, 255, 255, .1); }
 /* Reduced motion: no movement anywhere, state changes are instant. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
-  .skel, .plate-in, .signin-plate::after { animation: none !important; }
-  .bell-glint { display: none; }
+  .skel { animation: none !important; }
 }

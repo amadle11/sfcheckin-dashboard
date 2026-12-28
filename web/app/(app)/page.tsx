@@ -35,9 +35,8 @@ export default async function Overview() {
 
   return (
     <>
-      <HomeHero dateLabel={date} time={time} off={floor ? floor.outToday : null} week={floor?.week ?? []}
-        href={floor ? floorHref : undefined} title={`Welcome, ${user.name.split(" ")[0]}`}
-        tall={!can("checkin") && !can("athletics") && !can("projects")} />
+      <HomeHero dateLabel={date} time={time} today={today()} off={floor ? floor.outToday : null} week={floor?.week ?? []}
+        href={floor ? floorHref : undefined} title={`Welcome, ${user.name.split(" ")[0]}`} />
 
       {can("checkin") && <Suspense fallback={<SkeletonRow title="Check-ins" />}><CheckInRow /></Suspense>}
       {can("athletics") && <Suspense fallback={<SkeletonRow title="Athletics" />}><AthleticsRow settings={settings} /></Suspense>}

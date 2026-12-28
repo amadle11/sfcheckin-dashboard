@@ -9,7 +9,7 @@ import { useEffect, useRef } from "react";
 // - The edge of a panel near the pointer catches the light, on computers with a mouse.
 // - Smooth scrolling (Lenis), also only with a mouse or trackpad.
 //
-// The one big moment is the barbell on Home; see HomeHero.tsx. Reduced motion turns all of it off.
+// Reduced motion turns all of it off.
 
 const LIT = ".card, .hstats, .proj-card";
 
