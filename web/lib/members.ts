@@ -211,8 +211,8 @@ export async function findMembers(q: string): Promise<Match[]> {
 /** Every check-in for one member, newest first, club time. */
 export async function memberVisits(id: string): Promise<string[]> {
   const rows = await query(
-    `SELECT FORMAT_DATETIME(${AT}, checkin_datetime) AS at FROM ${RAW} WHERE member_id = @id ORDER BY checkin_datetime DESC`, { id });
-  return rows.map((r) => String(r.at));
+    `SELECT FORMAT_DATETIME(${AT}, checkin_datetime) AS visit_at FROM ${RAW} WHERE member_id = @id ORDER BY checkin_datetime DESC`, { id });
+  return rows.map((r) => String(r.visit_at));
 }
 
 export interface PastDueType { type: string; members: number; pastDue: number; balance: number }
