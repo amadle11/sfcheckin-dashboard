@@ -1,13 +1,15 @@
 "use client";
 import { Area, Bar, Cell, ComposedChart, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-// Signature Fitness palette: older years fade to silver, the current year is brand red.
-const YEAR_COLORS = ["#c9c9c9", "#8e8f90", "#141414", "#ed1b2f"];
-const INK = "#141416";
-const RED = "#ed1b2f";
-const GRID = "#efeff1";
+// Steel and red on black: older years fade back into the dark, the current year is brand red.
+const YEAR_COLORS = ["#4d535d", "#7b8492", "#d5d8dd", "#f02d42"];
+const STEEL = "#d5d8dd";
+const RED = "#f02d42";
+const TICK = { fill: "#8d929b" };
+const GRID = "rgba(255,255,255,.06)";
 const TIP = {
-  contentStyle: { borderRadius: 12, border: "1px solid #e6e6e9", fontSize: 12, padding: "8px 12px", boxShadow: "0 12px 32px -8px rgba(16,16,20,.22)" },
+  contentStyle: { borderRadius: 10, border: "1px solid rgba(255,255,255,.12)", background: "#1c1e23", color: "#f1f2f4", fontSize: 12, padding: "8px 12px", boxShadow: "0 16px 40px -8px rgba(0,0,0,.8)" },
+  itemStyle: { color: "#f1f2f4" },
   labelStyle: { fontWeight: 600, marginBottom: 2 },
   animationDuration: 250,
 };
@@ -23,8 +25,8 @@ export function YearLines({ rows, years }: { rows: Record<string, string | numbe
     <ResponsiveContainer width="100%" height={300}>
       <LineChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#6b6b74" }} />
-        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#6b6b74" }} tickFormatter={fmt} width={48} />
+        <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} tick={TICK} />
+        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={TICK} tickFormatter={fmt} width={48} />
         <Tooltip formatter={(v) => fmt(Number(v))} {...TIP} />
         <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
         {years.map((y, i) => (
@@ -40,12 +42,16 @@ export function Bars({ rows, x, y, height = 240, highlight }: { rows: Record<str
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <defs>
+          <linearGradient id="sfSteel" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#8b929d" /><stop offset="100%" stopColor="#3a3f48" /></linearGradient>
+          <linearGradient id="sfRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff4256" /><stop offset="100%" stopColor="#a90f20" /></linearGradient>
+        </defs>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#6b6b74" }} />
-        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#6b6b74" }} tickFormatter={fmt} width={48} />
-        <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "#f4f4f5" }} {...TIP} />
-        <Bar dataKey={y} fill={INK} maxBarSize={36} radius={[5, 5, 1, 1]} isAnimationActive={motion()} animationDuration={800}>
-          {rows.map((r, i) => <Cell key={i} fill={highlight === "max" && Number(r[y]) === max ? RED : INK} />)}
+        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={TICK} />
+        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={TICK} tickFormatter={fmt} width={48} />
+        <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "rgba(255,255,255,.05)" }} {...TIP} />
+        <Bar dataKey={y} fill="url(#sfSteel)" maxBarSize={36} radius={[5, 5, 1, 1]} isAnimationActive={motion()} animationDuration={800}>
+          {rows.map((r, i) => <Cell key={i} fill={highlight === "max" && Number(r[y]) === max ? "url(#sfRed)" : "url(#sfSteel)"} />)}
         </Bar>
       </BarChart>
     </ResponsiveContainer>
@@ -60,9 +66,9 @@ export function GroupedBars({ rows, x, series, height = 280 }: {
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={3}>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#6b6b74" }} />
-        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#6b6b74" }} tickFormatter={fmt} width={48} />
-        <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "#f4f4f5" }} {...TIP} />
+        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={TICK} />
+        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={TICK} tickFormatter={fmt} width={48} />
+        <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "rgba(255,255,255,.05)" }} {...TIP} />
         <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
         {series.map((s) => <Bar key={s.key} maxBarSize={16} dataKey={s.key} name={s.label} fill={s.color} radius={[4, 4, 1, 1]} isAnimationActive={motion()} animationDuration={800} />)}
       </BarChart>
@@ -75,10 +81,10 @@ export function TrendLine({ rows, x, y, label, height = 220 }: { rows: Record<st
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#6b6b74" }} />
-        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={{ fill: "#6b6b74" }} tickFormatter={fmt} width={56} domain={["auto", "auto"]} />
+        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={TICK} />
+        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={TICK} tickFormatter={fmt} width={56} domain={["auto", "auto"]} />
         <Tooltip formatter={(v) => fmt(Number(v))} {...TIP} />
-        <Line dataKey={y} name={label} stroke={INK} strokeWidth={2.5} dot={false} />
+        <Line dataKey={y} name={label} stroke={STEEL} strokeWidth={2.5} dot={false} />
       </LineChart>
     </ResponsiveContainer>
   );
@@ -98,11 +104,11 @@ export function Trend({ rows, x, y, avg, height = 240, label = "Check-ins" }: {
           </linearGradient>
         </defs>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={11} tick={{ fill: "#6b6b74" }} minTickGap={24} />
-        <YAxis tickLine={false} axisLine={false} fontSize={11} tick={{ fill: "#6b6b74" }} tickFormatter={fmt} width={44} />
-        <Tooltip formatter={(v) => fmt(Math.round(Number(v)))} cursor={{ stroke: "#d4d4d8", strokeDasharray: "3 3" }} {...TIP} />
+        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={11} tick={TICK} minTickGap={24} />
+        <YAxis tickLine={false} axisLine={false} fontSize={11} tick={TICK} tickFormatter={fmt} width={44} />
+        <Tooltip formatter={(v) => fmt(Math.round(Number(v)))} cursor={{ stroke: "rgba(255,255,255,.3)", strokeDasharray: "3 3" }} {...TIP} />
         <Area dataKey={y} name={label} stroke={RED} strokeWidth={2} fill="url(#sfFill)" dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "#fff" }} isAnimationActive={motion()} animationDuration={900} animationEasing="ease-out" />
-        {avg && <Line dataKey={avg} name="7-day avg" stroke={INK} strokeWidth={2} dot={false} isAnimationActive={motion()} animationDuration={900} />}
+        {avg && <Line dataKey={avg} name="7-day avg" stroke={STEEL} strokeWidth={2} dot={false} isAnimationActive={motion()} animationDuration={900} />}
       </ComposedChart>
     </ResponsiveContainer>
   );

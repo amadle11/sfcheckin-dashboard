@@ -91,7 +91,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
 
       <div className="card section">
         <h3>Net impact: joins vs ended, by month</h3>
-        <GroupedBars rows={flowRows} x="month" series={[{ key: "Joins", label: "Joined", color: "#2563eb" }, { key: "Ended", label: "Ended", color: "#94a3b8" }]} />
+        <GroupedBars rows={flowRows} x="month" series={[{ key: "Joins", label: "Joined", color: "#d5d8dd" }, { key: "Ended", label: "Ended", color: "#6b7380" }]} />
         <p className="small muted" style={{ margin: 0 }}>
           Joined = agreement sign date. Ended = expiration date of members ABC no longer lists as active. Ended only counts
           former members ABC still returns, so check it against the Net Impact sheet before retiring that sheet.

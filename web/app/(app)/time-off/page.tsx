@@ -77,7 +77,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHero
-        eyebrow={<><span className="live-dot" aria-hidden />Request days off and see who&apos;s off</>}
+        sub="Request days off and see who's off"
         title="Floor Staff"
         actions={manager ? <ViewSwitch items={[
           { href: `/time-off/manage?month=${month}`, label: "Manage", active: false },

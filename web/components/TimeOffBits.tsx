@@ -38,16 +38,3 @@ export function AllClear({ title, children }: { title: string; children?: React.
     </div>
   );
 }
-
-/** A big number a manager can read across the front desk. */
-export function BigStat({ label, value, note, href, hot }: { label: string; value: number; note?: React.ReactNode; href?: string; hot?: boolean }) {
-  const body = (
-    <>
-      <span className="bs-label">{label}</span>
-      <span className="bs-value">{value}</span>
-      {note && <span className="bs-note">{note}</span>}
-    </>
-  );
-  const cls = `big-stat${hot ? " hot" : ""}${href ? " link" : ""}`;
-  return href ? <a className={cls} href={href}>{body}</a> : <div className={cls}>{body}</div>;
-}

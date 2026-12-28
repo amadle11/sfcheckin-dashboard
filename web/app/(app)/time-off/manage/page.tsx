@@ -14,7 +14,7 @@ import { store } from "@/lib/store";
 import { ConfirmButton, SubmitButton } from "@/components/FormBits";
 import { AllClear } from "@/components/TimeOffBits";
 import PageHero, { HeroStat } from "@/components/PageHero";
-import { Avatars } from "@/components/HomeHero";
+import Avatars from "@/components/Avatars";
 
 export const metadata = { title: "Floor Staff · Signature Fitness" };
 
@@ -62,7 +62,7 @@ export default async function TimeOffManagerPage({
   return (
     <>
       <PageHero
-        eyebrow={<><span className="live-dot" aria-hidden />Requests, approvals and staff</>}
+        sub="Requests, approvals and staff"
         title="Floor Staff"
         actions={<ViewSwitch items={[
           { href: `/time-off/manage?month=${month}`, label: "Manage", active: true },
@@ -138,7 +138,7 @@ export default async function TimeOffManagerPage({
       </section>
 
       <nav className="tabs section">
-        {tabs.map((t) => <Link key={t.key} href={href({ tab: t.key })} className={tab === t.key ? "active" : ""}>{t.label}</Link>)}
+        {tabs.map((t) => <Link key={t.key} href={href({ tab: t.key })} scroll={false} className={tab === t.key ? "active" : ""}>{t.label}</Link>)}
       </nav>
 
       {tab === "calendar" && <CalendarTab month={month} now={now} requests={live} holidays={holidays} tab={tab} types={types} />}

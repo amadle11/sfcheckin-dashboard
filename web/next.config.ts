@@ -18,7 +18,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["@google-cloud/bigquery", "@google-cloud/firestore"],
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // The font and the plate pictures: kept on the phone for a week so Home opens instantly.
+      { source: "/:dir(fonts|steel)/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
+    ];
   },
 };
 

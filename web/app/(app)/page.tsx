@@ -36,7 +36,8 @@ export default async function Overview() {
   return (
     <>
       <HomeHero dateLabel={date} time={time} off={floor ? floor.outToday : null} week={floor?.week ?? []}
-        href={floor ? floorHref : undefined} title={`Welcome, ${user.name.split(" ")[0]}`} />
+        href={floor ? floorHref : undefined} title={`Welcome, ${user.name.split(" ")[0]}`}
+        tall={!can("checkin") && !can("athletics") && !can("projects")} />
 
       {can("checkin") && <Suspense fallback={<SkeletonRow title="Check-In" />}><CheckInRow /></Suspense>}
       {can("athletics") && <Suspense fallback={<SkeletonRow title="Athletics" />}><AthleticsRow settings={settings} /></Suspense>}
@@ -83,7 +84,7 @@ function Row({ title, href, children }: { title: string; href: string; children:
     <section className="ov-row">
       <div className="ov-head">
         <h2>{title}</h2>
-        <Link href={href} className="ov-link">Open <span aria-hidden>→</span></Link>
+        <Link href={href} className="ov-link">Open</Link>
       </div>
       {children}
     </section>
