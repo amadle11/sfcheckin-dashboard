@@ -23,7 +23,7 @@ export default async function AthleticsPage({ searchParams }: { searchParams: Pr
   const head = (sub?: React.ReactNode) => (
     <div className="page-head">
       <div>
-        <div className="crumb"><Link href="/checkin">Check-In</Link> /</div>
+        
         <h1>Athletics</h1>
         <div className="muted">{sub ?? "ABC"}</div>
       </div>

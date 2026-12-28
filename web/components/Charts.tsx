@@ -25,12 +25,12 @@ export function YearLines({ rows, years }: { rows: Record<string, string | numbe
     <ResponsiveContainer width="100%" height={300}>
       <LineChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} tick={TICK} />
+        <XAxis interval="equidistantPreserveStart" dataKey="month" tickLine={false} axisLine={false} fontSize={12} tick={TICK} />
         <YAxis tickLine={false} axisLine={false} fontSize={12} tick={TICK} tickFormatter={fmt} width={48} />
         <Tooltip formatter={(v) => fmt(Number(v))} {...TIP} />
         <Legend iconType="plainline" wrapperStyle={{ fontSize: 12 }} />
         {years.map((y, i) => (
-          <Line key={y} dataKey={y} stroke={colors[i]} strokeWidth={i === years.length - 1 ? 3 : 2} dot={false} activeDot={{ r: 4 }} connectNulls={false} />
+          <Line key={y} dataKey={y} stroke={colors[i]} strokeWidth={i === years.length - 1 ? 3 : 2} dot={{ r: 3, strokeWidth: 0, fill: colors[i] }} activeDot={{ r: 5 }} isAnimationActive={motion()} animationDuration={800} connectNulls={false} />
         ))}
       </LineChart>
     </ResponsiveContainer>
@@ -47,8 +47,8 @@ export function Bars({ rows, x, y, height = 240, highlight }: { rows: Record<str
           <linearGradient id="sfRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff4256" /><stop offset="100%" stopColor="#a90f20" /></linearGradient>
         </defs>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={TICK} />
-        <YAxis tickLine={false} axisLine={false} fontSize={12} tick={TICK} tickFormatter={fmt} width={48} />
+        <XAxis interval="equidistantPreserveStart" dataKey={x} tickLine={false} axisLine={false} fontSize={12} tick={TICK} />
+        <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} tick={TICK} tickFormatter={fmt} width={48} />
         <Tooltip formatter={(v) => fmt(Number(v))} cursor={{ fill: "rgba(255,255,255,.05)" }} {...TIP} />
         <Bar dataKey={y} fill="url(#sfSteel)" maxBarSize={36} radius={[5, 5, 1, 1]} isAnimationActive={motion()} animationDuration={800}>
           {rows.map((r, i) => <Cell key={i} fill={highlight === "max" && Number(r[y]) === max ? "url(#sfRed)" : "url(#sfSteel)"} />)}

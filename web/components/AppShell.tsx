@@ -8,6 +8,7 @@ export interface ShellGroup { key: string; label: string; items: ShellItem[] }
 
 const GROUP_ICONS: Record<string, React.ReactNode> = {
   dashboard: <path d="M2 12h3M19 12h3M9 12h6M5 8.5v7M19 8.5v7M8.5 5.5v13M15.5 5.5v13" />,
+  checkins: <><circle cx="9.5" cy="7.5" r="3.5" /><path d="M3 20.5c0-3.9 2.9-6.5 6.5-6.5 1.6 0 3 .5 4.1 1.3M14.5 18.8l2.3 2.2 4.4-4.8" /></>,
   reporting: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   operations: <><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
   groupfit: <><circle cx="12" cy="5" r="2" /><path d="M5 9.5 12 9l7 .5M12 9v5.5M8.5 21l3.5-6.5 3.5 6.5" /></>,

@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { getAccess, homeFor, isEnabled } from "@/lib/access";
 import { store } from "@/lib/store";
 import { byPriority, canView, isOpen } from "@/lib/projects";
-import { dailyCounts, recentCounts, yearToDate } from "@/lib/bigquery";
-import { memberSummary } from "@/lib/members";
+import { coverage, dailyCounts, recentCounts, yearToDate } from "@/lib/bigquery";
+import { currentMembers, ghostList, memberSummary } from "@/lib/members";
 import { athleticsSummary, isConfigured } from "@/lib/athletics";
 import { rangeDates, shortDate } from "@/lib/dates";
 import { Kpi, DataError, pct, n } from "@/components/Kpi";
@@ -39,7 +39,7 @@ export default async function Overview() {
         href={floor ? floorHref : undefined} title={`Welcome, ${user.name.split(" ")[0]}`}
         tall={!can("checkin") && !can("athletics") && !can("projects")} />
 
-      {can("checkin") && <Suspense fallback={<SkeletonRow title="Check-In" />}><CheckInRow /></Suspense>}
+      {can("checkin") && <Suspense fallback={<SkeletonRow title="Check-ins" />}><CheckInRow /></Suspense>}
       {can("athletics") && <Suspense fallback={<SkeletonRow title="Athletics" />}><AthleticsRow settings={settings} /></Suspense>}
       {can("projects") && <Suspense fallback={<SkeletonRow title="Priority projects" />}><ProjectsRow user={user} /></Suspense>}
     </>
@@ -94,20 +94,23 @@ function Row({ title, href, children }: { title: string; href: string; children:
 async function CheckInRow() {
   const { start, end } = rangeDates("30d");
   // Started together with the rest, but allowed to fail on its own.
-  const membersP = memberSummary().catch(() => null);
+  const membersP = (async () => {
+    const [flow, active, c] = await Promise.all([memberSummary(), currentMembers(), coverage()]);
+    return { ...flow, active, ghosts: c ? (await ghostList(c.max, 30)).length : 0 };
+  })().catch(() => null);
   let data;
   try {
     data = await Promise.all([recentCounts(), yearToDate(), dailyCounts(start, end)]);
   } catch (err) {
     console.error("[overview] check-in", err);
-    return <Row title="Check-In" href="/checkin"><DataError what="check-ins" /></Row>;
+    return <Row title="Check-ins" href="/checkin"><DataError what="check-ins" /></Row>;
   }
   const [recent, ytd, daily] = data;
   const [prev, cur] = ytd.years.slice(-2);
   const members = await membersP;
   const trend = daily.map((d) => ({ day: shortDate(d.date), checkins: d.checkins }));
   return (
-    <Row title="Check-In" href="/checkin">
+    <Row title="Check-ins" href="/checkin">
       <div className="ov-grid">
         <div className="grid grid-2x">
           <Kpi label="Today" value={n(recent.today)} accent />
@@ -115,7 +118,7 @@ async function CheckInRow() {
           {cur && <Kpi label={`${cur.year} to date`} value={n(cur.checkins)} change={prev ? pct(cur.checkins, prev.checkins) : null} note={prev ? `vs ${prev.year}` : undefined} />}
           {cur && <Kpi label="Unique members YTD" value={n(cur.uniqueMembers)} change={prev ? pct(cur.uniqueMembers, prev.uniqueMembers) : null} note={prev ? `vs ${prev.year}` : undefined} />}
           {members && <Kpi label="Active members" value={n(members.active)} note={`${members.joinsMonth - members.endedMonth >= 0 ? "+" : ""}${n(members.joinsMonth - members.endedMonth)} net this month`} />}
-          {members && <Kpi label="Ghost members" value={n(members.ghosts)} note="30+ days, no visit" href="/checkin?tab=members" />}
+          {members && <Kpi label="Ghost members" value={n(members.ghosts)} note="30+ days, no visit" href="/checkin?tab=ghosts" />}
         </div>
         <div className="card card-col">
           <div className="card-head"><h3>Last 30 days</h3><span className="legend-inline"><i className="sw red" />Check-ins per day</span></div>

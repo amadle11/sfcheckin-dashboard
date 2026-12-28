@@ -1,11 +1,12 @@
 # Signature Fitness app (web)
 
-One app for Signature Fitness, in four sections:
+One app for Signature Fitness, in these sections:
 
 | Section | Pages |
 |---|---|
 | Home | **Overview** (executive summary across every area the person can open), **Projects** (major initiatives anyone with access can add) |
-| Reporting | **Check-In** (overview with date ranges, busiest times, visit frequency, year over year, ghost members, member lookup), with **Athletics** under it |
+| Check-ins | **Check-ins**: overview for any dates, year over year, ghost members, member lookup. Replaces the Streamlit dashboard (`SFCheckIn/app.py`) and uses the same BigQuery data and the same rules |
+| Reports | **Athletics** |
 | Operations | **Time Off**: Internal (names, approvals, totals) and External (what staff see) |
 | Admin | **People** (who can sign in and which pages they see), **Settings** |
 
@@ -31,7 +32,7 @@ npm run dev
 
 With `DEV_LOGIN_EMAIL` set (development only), the app skips Google sign-in and treats
 you as that person; list the same email in `ADMIN_EMAILS` to be an admin. Projects and
-people are saved to `.data/store.json`. The Check-In page needs BigQuery credentials
+people are saved to `.data/store.json`. The Check-ins page needs BigQuery credentials
 (`GCP_SERVICE_ACCOUNT_JSON` or `GOOGLE_APPLICATION_CREDENTIALS`); without them it shows a
 "can't load" card and the rest of the app still works.
 
@@ -44,7 +45,7 @@ the pages they can open. The role only pre-fills the boxes:
 |---|---|
 | Staff | Time Off · External only |
 | Manager | Overview, Open Projects, Athletics, Time Off · Internal + External |
-| Executive | Overview, Open Projects, Check-In, Athletics, Time Off · Internal + External |
+| Executive | Overview, Open Projects, Check-ins, Athletics, Time Off · Internal + External |
 | Admin | Everything, plus People and Settings |
 
 Whoever has Time Off · Internal also gets External. Only people on the People page (or in

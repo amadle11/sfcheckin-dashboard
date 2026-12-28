@@ -7,6 +7,7 @@ import "server-only";
 export const PROJECT = process.env.BQ_PROJECT || "sigfit";
 const CLEAN = `\`${PROJECT}.checkInData.checkin_clean\``;
 const RAW = `\`${PROJECT}.checkInData.checkins_raw\``;
+const LAST_LOADED = `SELECT FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', MAX(loaded_at)) AS last_loaded FROM ${RAW}`;
 // Results are fresh for 10 minutes. After that a page still gets the last result right away
 // while a new one loads in the background, for up to 6 hours (the data changes hourly at most).
 const FRESH_MS = 10 * 60 * 1000;
@@ -83,17 +84,50 @@ export interface YearToDate {
   days: number;
 }
 
-/** Each year from Jan 1 through today's month/day, so years compare like for like. */
+const AT = "'%Y-%m-%dT%H:%M:%S'";
+
+export interface Coverage {
+  /** First and last day with check-ins, YYYY-MM-DD. */
+  min: string;
+  max: string;
+  /** Newest check-in, club time. */
+  latest: string;
+  first: string;
+  /** When ABC data was last loaded, UTC. */
+  lastLoaded: string | null;
+}
+
+/** How far the check-in data reaches, or null when there is none yet. */
+export async function coverage(): Promise<Coverage | null> {
+  const [[r], [l]] = await Promise.all([
+    query(`SELECT FORMAT_DATETIME(${AT}, MIN(checkin_datetime)) AS first, FORMAT_DATETIME(${AT}, MAX(checkin_datetime)) AS latest FROM ${CLEAN}`),
+    query(LAST_LOADED),
+  ]);
+  if (!r?.first || !r?.latest) return null;
+  const first = String(r.first), latest = String(r.latest);
+  return { min: first.slice(0, 10), max: latest.slice(0, 10), first, latest, lastLoaded: (l?.last_loaded as string) ?? null };
+}
+
+/**
+ * Each year from Jan 1 through the last full day of data, so years compare like for like and
+ * today's half-finished day isn't set against a whole one. On Jan 1 that last full day is
+ * Dec 31, so the two finished years are compared until the new one has a full day.
+ */
 export async function yearToDate(): Promise<{ cutoff: string; years: YearToDate[] }> {
+  const c = await coverage();
+  if (!c) return { cutoff: "", years: [] };
+  const last = new Date(c.max + "T12:00:00Z");
+  last.setUTCDate(last.getUTCDate() - 1);
+  const through = last.toISOString().slice(0, 10);
   const rows = await query(
     `SELECT EXTRACT(YEAR FROM checkin_datetime) AS year, COUNT(*) AS checkins,
             COUNT(DISTINCT agreement_number) AS members, COUNT(DISTINCT DATE(checkin_datetime)) AS days
      FROM ${CLEAN}
-     WHERE FORMAT_DATETIME('%m%d', checkin_datetime) <= FORMAT_DATE('%m%d', CURRENT_DATE('America/New_York'))
-     GROUP BY year ORDER BY year`,
-  );
+     WHERE DATE(checkin_datetime) <= DATE(@through)
+       AND FORMAT_DATETIME('%m%d', checkin_datetime) <= FORMAT_DATE('%m%d', DATE(@through))
+     GROUP BY year ORDER BY year`, { through });
   return {
-    cutoff: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }),
+    cutoff: last.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
     years: rows.map((r) => ({ year: num(r.year), checkins: num(r.checkins), uniqueMembers: num(r.members), days: num(r.days) })),
   };
 }
@@ -113,7 +147,7 @@ export async function recentCounts(): Promise<RecentCounts> {
        COUNTIF(DATE(checkin_datetime) BETWEEN DATE_SUB(CURRENT_DATE('America/New_York'), INTERVAL 13 DAY) AND DATE_SUB(CURRENT_DATE('America/New_York'), INTERVAL 7 DAY)) AS prior7
      FROM ${CLEAN}
      WHERE DATE(checkin_datetime) >= DATE_SUB(CURRENT_DATE('America/New_York'), INTERVAL 13 DAY)`,
-  ), query(`SELECT FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%SZ', MAX(loaded_at)) AS last_loaded FROM ${RAW}`)]);
+  ), query(LAST_LOADED)]);
   return { today: num(r?.today), last7: num(r?.last7), prior7: num(r?.prior7), lastLoaded: (l?.last_loaded as string) ?? null };
 }
 
@@ -142,21 +176,21 @@ export interface RangeReport {
   days: number;
   byWeekday: { day: string; checkins: number }[];
   byHour: { hour: number; checkins: number }[];
-  topMembers: { name: string; visits: number }[];
+  /** First and last check-in in the range, club time. */
+  first: string | null;
+  last: string | null;
 }
 
 export async function rangeReport(start: string, end: string): Promise<RangeReport> {
   const p = { start, end };
   const where = `WHERE DATE(checkin_datetime) BETWEEN DATE(@start) AND DATE(@end)`;
-  const [[k], wd, hr, top] = await Promise.all([
+  const [[k], wd, hr] = await Promise.all([
     query(
-      `SELECT COUNT(*) AS checkins, COUNT(DISTINCT agreement_number) AS members, COUNT(DISTINCT DATE(checkin_datetime)) AS days
+      `SELECT COUNT(*) AS checkins, COUNT(DISTINCT agreement_number) AS members, COUNT(DISTINCT DATE(checkin_datetime)) AS days,
+              FORMAT_DATETIME(${AT}, MIN(checkin_datetime)) AS first, FORMAT_DATETIME(${AT}, MAX(checkin_datetime)) AS last
        FROM ${CLEAN} ${where}`, p),
     query(`SELECT EXTRACT(DAYOFWEEK FROM checkin_datetime) AS d, COUNT(*) AS checkins FROM ${CLEAN} ${where} GROUP BY d ORDER BY d`, p),
     query(`SELECT EXTRACT(HOUR FROM checkin_datetime) AS h, COUNT(*) AS checkins FROM ${CLEAN} ${where} GROUP BY h ORDER BY h`, p),
-    query(
-      `SELECT ANY_VALUE(member_name) AS name, COUNT(*) AS visits FROM ${CLEAN} ${where}
-       GROUP BY agreement_number ORDER BY visits DESC LIMIT 10`, p),
   ]);
   const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   // Monday first, like the Streamlit dashboard.
@@ -170,7 +204,8 @@ export async function rangeReport(start: string, end: string): Promise<RangeRepo
     days: num(k?.days),
     byWeekday,
     byHour: hr.map((r) => ({ hour: num(r.h), checkins: num(r.checkins) })),
-    topMembers: top.map((r) => ({ name: String(r.name || "Unknown"), visits: num(r.visits) })),
+    first: (k?.first as string) ?? null,
+    last: (k?.last as string) ?? null,
   };
 }
 
@@ -186,43 +221,53 @@ export async function dailyCounts(start: string, end: string): Promise<{ date: s
   return rows.map((r) => ({ date: String(r.date), checkins: num(r.checkins), members: num(r.members) }));
 }
 
-/** Average check-ins for each weekday and hour across the range (Mon = 0). */
-export async function weekHourHeat(start: string, end: string): Promise<{ dow: number; hour: number; avg: number }[]> {
+/** Check-ins per month in the range. A range can start or end part-way through a month. */
+export async function monthlyCounts(start: string, end: string): Promise<{ month: string; checkins: number }[]> {
+  const rows = await query(
+    `SELECT FORMAT_DATETIME('%Y-%m', checkin_datetime) AS month, COUNT(*) AS checkins
+     FROM ${CLEAN} WHERE DATE(checkin_datetime) BETWEEN DATE(@start) AND DATE(@end)
+     GROUP BY month ORDER BY month`, { start, end });
+  return rows.map((r) => ({ month: String(r.month), checkins: num(r.checkins) }));
+}
+
+/** Check-ins for each weekday and hour across the range (Mon = 0): the total, and the average per such weekday. */
+export async function weekHourHeat(start: string, end: string): Promise<{ dow: number; hour: number; avg: number; total: number }[]> {
   const rows = await query(
     `WITH days AS (
        SELECT MOD(EXTRACT(DAYOFWEEK FROM d) + 5, 7) AS dow, COUNT(*) AS n
        FROM UNNEST(GENERATE_DATE_ARRAY(DATE(@start), DATE(@end))) d GROUP BY dow
      )
-     SELECT MOD(EXTRACT(DAYOFWEEK FROM checkin_datetime) + 5, 7) AS dow, EXTRACT(HOUR FROM checkin_datetime) AS hour,
-            COUNT(*) / ANY_VALUE(days.n) AS avg
+     SELECT days.dow AS dow, EXTRACT(HOUR FROM checkin_datetime) AS hour,
+            COUNT(*) AS total, COUNT(*) / ANY_VALUE(days.n) AS avg
      FROM ${CLEAN} JOIN days ON days.dow = MOD(EXTRACT(DAYOFWEEK FROM checkin_datetime) + 5, 7)
      WHERE DATE(checkin_datetime) BETWEEN DATE(@start) AND DATE(@end)
-     GROUP BY dow, hour`, { start, end });
-  return rows.map((r) => ({ dow: num(r.dow), hour: num(r.hour), avg: num(r.avg) }));
+     GROUP BY days.dow, hour`, { start, end });
+  return rows.map((r) => ({ dow: num(r.dow), hour: num(r.hour), avg: num(r.avg), total: num(r.total) }));
 }
 
-/** How many members came 1 time, 2–3 times, … in the range. */
-export async function visitFrequency(start: string, end: string): Promise<{ band: string; members: number; checkins: number }[]> {
+/** How many members came once, 2 to 4 times, … in the range. */
+export async function visitFrequency(start: string, end: string): Promise<{ band: string; members: number }[]> {
   const rows = await query(
     `WITH m AS (
        SELECT agreement_number, COUNT(*) AS v FROM ${CLEAN}
        WHERE DATE(checkin_datetime) BETWEEN DATE(@start) AND DATE(@end) GROUP BY agreement_number
      )
-     SELECT CASE WHEN v = 1 THEN 1 WHEN v <= 3 THEN 2 WHEN v <= 7 THEN 3 WHEN v <= 15 THEN 4 WHEN v <= 30 THEN 5 ELSE 6 END AS b,
-            COUNT(*) AS members, SUM(v) AS checkins
+     SELECT CASE WHEN v = 1 THEN 1 WHEN v <= 4 THEN 2 WHEN v <= 9 THEN 3 WHEN v <= 19 THEN 4 ELSE 5 END AS b, COUNT(*) AS members
      FROM m GROUP BY b ORDER BY b`, { start, end });
-  const LABEL = ["", "1 visit", "2–3", "4–7", "8–15", "16–30", "31+"];
-  return [1, 2, 3, 4, 5, 6].map((b) => {
-    const r = rows.find((x) => num(x.b) === b);
-    return { band: LABEL[b], members: num(r?.members), checkins: num(r?.checkins) };
-  });
+  return ["1 visit", "2–4", "5–9", "10–19", "20+"].map((band, i) => ({ band, members: num(rows.find((x) => num(x.b) === i + 1)?.members) }));
 }
 
-/** The members who came most in the range, with their last visit. */
-export async function topMembers(start: string, end: string, limit = 25): Promise<{ name: string; visits: number; last: string }[]> {
+export interface TopMember { agreement: string; name: string; visits: number; first: string; last: string }
+
+/** The members who came most in the range, with their first and last visit in it. */
+export async function topMembers(start: string, end: string, limit = 25): Promise<TopMember[]> {
   const rows = await query(
-    `SELECT ANY_VALUE(member_name) AS name, COUNT(*) AS visits, FORMAT_DATE('%Y-%m-%d', MAX(DATE(checkin_datetime))) AS last
+    `SELECT agreement_number AS agreement, ANY_VALUE(member_name) AS name, COUNT(*) AS visits,
+            FORMAT_DATETIME(${AT}, MIN(checkin_datetime)) AS first, FORMAT_DATETIME(${AT}, MAX(checkin_datetime)) AS last
      FROM ${CLEAN} WHERE DATE(checkin_datetime) BETWEEN DATE(@start) AND DATE(@end)
-     GROUP BY agreement_number ORDER BY visits DESC LIMIT ${Math.max(1, Math.min(100, Math.round(limit)))}`, { start, end });
-  return rows.map((r) => ({ name: String(r.name || "Unknown"), visits: num(r.visits), last: String(r.last ?? "") }));
+     GROUP BY agreement_number ORDER BY visits DESC, last DESC LIMIT ${Math.max(1, Math.min(100, Math.round(limit)))}`, { start, end });
+  return rows.map((r) => ({
+    agreement: String(r.agreement ?? ""), name: String(r.name || "Unknown"), visits: num(r.visits),
+    first: String(r.first ?? ""), last: String(r.last ?? ""),
+  }));
 }

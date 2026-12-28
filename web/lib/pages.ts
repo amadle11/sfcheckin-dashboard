@@ -31,14 +31,16 @@ export type PageKey =
   | "sales"
   | "juice-bar";
 
-export type SectionKey = "dashboard" | "reporting" | "operations" | "groupfit" | "admin";
+export type SectionKey = "dashboard" | "checkins" | "reporting" | "operations" | "groupfit" | "admin";
 
 // Process sections (Operations, Group Fitness) hold only the work screens, split by the job
-// people do. Every report lives under Reporting, whatever process it comes from.
+// people do. Check-ins has its own place in the menu. Every other report lives under Reporting,
+// whatever process it comes from.
 export const SECTIONS: { key: SectionKey; label: string }[] = [
   { key: "dashboard", label: "Home" },
   { key: "operations", label: "Operations" },
   { key: "groupfit", label: "Group Fitness" },
+  { key: "checkins", label: "Check-ins" },
   { key: "reporting", label: "Reports" },
   { key: "admin", label: "Admin" },
 ];
@@ -64,8 +66,8 @@ export const PAGES: Page[] = [
   { key: "dashboard", label: "Home", href: "/", section: "dashboard", grants: "Home: what's coming" },
   { key: "projects", label: "Projects", href: "/projects", section: "dashboard", grants: "View and add initiatives", hiddenByDefault: true },
 
-  { key: "checkin", label: "Check-In", href: "/checkin", section: "reporting", grants: "All member check-ins", hiddenByDefault: true },
-  { key: "athletics", label: "Athletics", href: "/athletics", section: "reporting", parent: "checkin", grants: "Athletics members, check-ins, notes", hiddenByDefault: true },
+  { key: "checkin", label: "Check-ins", href: "/checkin", section: "checkins", grants: "All check-ins, ghost members, member lookup", hiddenByDefault: true },
+  { key: "athletics", label: "Athletics", href: "/athletics", section: "reporting", grants: "Athletics members, check-ins, notes", hiddenByDefault: true },
   { key: "group-fitness", label: "Group Fitness", href: "/group-fitness", section: "reporting", grants: "Class attendance by week and class (from the sheet for now)", hiddenByDefault: true },
 
   { key: "members", label: "Members", href: "/members", section: "reporting", hiddenByDefault: true },
@@ -144,7 +146,7 @@ export const COMING_SOON: { key: PageKey | "commissions"; label: string; note: s
 
 /**
  * Bump when the default set of pages changes for everyone. Module switches saved under an
- * older number are ignored, so a new default (like parking Check-In for the Time Off launch)
+ * older number are ignored, so a new default (like parking Check-ins for the Time Off launch)
  * takes effect; saving Settings › Modules again stores the new number.
  */
 export const MODULES_REV = 2;
