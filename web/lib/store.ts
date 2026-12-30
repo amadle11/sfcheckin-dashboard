@@ -43,6 +43,13 @@ export interface Store {
   gfList<T>(c: GfCollection): Promise<T[]>;
   gfSave(c: GfCollection, id: string, value: object): Promise<void>;
   gfDelete(c: GfCollection, id: string): Promise<void>;
+  /** Records dated from `start` to `end`, inclusive. */
+  gfRange<T>(c: GfCollection, start: string, end: string): Promise<T[]>;
+  /** Records with someone still to charge or check, however old. */
+  gfOpen<T>(c: GfCollection): Promise<T[]>;
+  gfSaveMany(c: GfCollection, records: { id: string }[]): Promise<void>;
+  /** Reads, changes and saves one record in one step, so two people signing in at once both count. Null deletes it. */
+  gfUpdate<T extends object>(c: GfCollection, id: string, change: (old: T | null) => T | null): Promise<void>;
 
   // One-time sign-in links (Auth.js email provider). The token is already hashed by Auth.js.
   createVerificationToken(t: VerificationToken): Promise<void>;
@@ -55,7 +62,7 @@ export interface VerificationToken {
   expires: string; // ISO
 }
 
-export type GfCollection = "gfAreas" | "gfClassTypes" | "gfInstructors" | "gfSlots" | "gfChanges";
+export type GfCollection = "gfAreas" | "gfClassTypes" | "gfInstructors" | "gfSlots" | "gfChanges" | "gfAttendance";
 type Collection =
   | "users" | "items" | "timeOff" | "holidays" | "staff" | "settings" | "verificationTokens" | "memberNotes" | "memberAlerts"
   | GfCollection;
@@ -134,6 +141,20 @@ class FileStore implements Store {
   gfList<T>(c: GfCollection) { return this.all<T>(c); }
   gfSave(c: GfCollection, id: string, value: object) { return this.put(c, id, value); }
   gfDelete(c: GfCollection, id: string) { return this.del(c, id); }
+  async gfRange<T>(c: GfCollection, start: string, end: string) {
+    return (await this.all<T & { date: string }>(c)).filter((r) => r.date >= start && r.date <= end);
+  }
+  async gfOpen<T>(c: GfCollection) { return (await this.all<T & { open?: boolean }>(c)).filter((r) => r.open); }
+  gfSaveMany(c: GfCollection, records: { id: string }[]) {
+    return this.write((d) => { for (const r of records) (d[c] ??= {})[r.id] = r; });
+  }
+  gfUpdate<T extends object>(c: GfCollection, id: string, change: (old: T | null) => T | null) {
+    return this.write((d) => {
+      const next = change(((d[c] ?? {})[id] as T) ?? null);
+      if (next) (d[c] ??= {})[id] = next;
+      else delete (d[c] ?? {})[id];
+    });
+  }
 
   createVerificationToken(t: VerificationToken) { return this.put("verificationTokens", tokenKey(t.identifier, t.token), t); }
   async useVerificationToken(identifier: string, token: string) {
@@ -209,6 +230,32 @@ class FirestoreStore implements Store {
   gfList<T>(c: GfCollection) { return this.all<T>(c); }
   gfSave(c: GfCollection, id: string, value: object) { return this.put(c, id, value); }
   gfDelete(c: GfCollection, id: string) { return this.del(c, id); }
+  async gfRange<T>(c: GfCollection, start: string, end: string) {
+    const snap = await (await this.col(c)).where("date", ">=", start).where("date", "<=", end).get();
+    return snap.docs.map((d) => d.data() as T);
+  }
+  async gfOpen<T>(c: GfCollection) {
+    const snap = await (await this.col(c)).where("open", "==", true).get();
+    return snap.docs.map((d) => d.data() as T);
+  }
+  async gfSaveMany(c: GfCollection, records: { id: string }[]) {
+    const col = await this.col(c);
+    const db = await this.dbPromise;
+    for (let i = 0; i < records.length; i += 400) {
+      const batch = db.batch();
+      for (const r of records.slice(i, i + 400)) batch.set(col.doc(r.id), r);
+      await batch.commit();
+    }
+  }
+  async gfUpdate<T extends object>(c: GfCollection, id: string, change: (old: T | null) => T | null) {
+    const ref = (await this.col(c)).doc(id);
+    await (await this.dbPromise).runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const next = change(snap.exists ? (snap.data() as T) : null);
+      if (next) tx.set(ref, next);
+      else tx.delete(ref);
+    });
+  }
 
   createVerificationToken(t: VerificationToken) { return this.put("verificationTokens", tokenKey(t.identifier, t.token), t); }
   async useVerificationToken(identifier: string, token: string) {

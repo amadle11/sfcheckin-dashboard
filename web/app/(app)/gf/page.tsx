@@ -77,7 +77,7 @@ export default async function MyClassesPage() {
                     <div>
                       <b>{typeName(c.classTypeId)}</b>
                       <div className="small muted">
-                        {areaName(c.areaId)} · {c.minutes} min
+                        {areaName(c.areaId)}{c.minutes ? ` · ${c.minutes} min` : ""}
                         {c.note && <> · {c.note}</>}
                       </div>
                     </div>

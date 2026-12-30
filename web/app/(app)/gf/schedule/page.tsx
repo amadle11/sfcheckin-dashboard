@@ -1,13 +1,14 @@
 import LazyDetails from "@/components/LazyDetails";
 import Link from "next/link";
-import { requirePage } from "@/lib/access";
+import { getAccess, requirePage } from "@/lib/access";
 import { getSettings } from "@/lib/settings";
-import { WEEK_ORDER, WEEKDAYS, areasFor, canScheduleArea, classesBetween, fmtTime, loadGf, parseWeek, weekStart, type GfClass, type GfData } from "@/lib/gf";
+import { WEEK_ORDER, WEEKDAYS, areasFor, canScheduleArea, classesBetween, dayOf, fmtTime, loadGf, parseWeek, weekStart, type GfClass, type GfData } from "@/lib/gf";
 import { addDays, fmtDay, today } from "@/lib/timeOff";
 import ViewSwitch from "@/components/ViewSwitch";
 import { shortName } from "@/components/GfBits";
 import { ClassTypeSelect, GfOptionsProvider, InstructorSelect, type GfOptions } from "@/components/GfSelects";
-import type { GfArea, GfSlot } from "@/lib/types";
+import { store } from "@/lib/store";
+import type { GfArea, GfAttendance, GfSlot } from "@/lib/types";
 import { addExtraClass, changeClass, endSlot, saveSlot } from "../actions";
 
 export const metadata = { title: "Schedule · Signature Fitness" };
@@ -24,6 +25,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const view = sp.view === "template" ? "template" : "week";
   const week = parseWeek(sp.week);
   const now = today();
+  // Headcounts only exist for days that have happened.
+  const attendance = view === "week" && week <= now ? await (await store()).gfRange<GfAttendance>("gfAttendance", week, addDays(week, 6)) : [];
+  const canCount = !!(await getAccess())?.can("gf-attendance");
   const q = (over: Partial<SP>) => {
     const base: Record<string, string | undefined> = { view: view === "template" ? "template" : undefined, week: view === "week" && week !== weekStart(now) ? week : undefined, area: area?.id, ...over };
     const p = new URLSearchParams(Object.entries(base).filter((e): e is [string, string] => !!e[1]));
@@ -92,7 +96,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       )}
 
       {view === "week"
-        ? <WeekView data={data} areas={shown} week={week} now={now} q={q} selected={sp.c} back={back} weeksAhead={settings.groupFitness!.weeksAhead} user={user} />
+        ? <WeekView data={data} areas={shown} week={week} now={now} q={q} selected={sp.c} back={back} weeksAhead={settings.groupFitness!.weeksAhead} user={user} counts={new Map(attendance.map((a) => [a.id, a]))} canCount={canCount} />
         : <TemplateView data={data} areas={shown} now={now} q={q} edit={sp.edit} back={back} />}
     </GfOptionsProvider>
   );
@@ -106,9 +110,9 @@ function weekLabel(week: string) {
 
 // ------------------------------------------------------------------ week
 
-function WeekView({ data, areas, week, now, q, selected, back, weeksAhead, user }: {
+function WeekView({ data, areas, week, now, q, selected, back, weeksAhead, user, counts, canCount }: {
   data: GfData; areas: GfArea[]; week: string; now: string; q: (o: Partial<SP>) => string; selected?: string; back: string; weeksAhead: number;
-  user: Parameters<typeof canScheduleArea>[0];
+  user: Parameters<typeof canScheduleArea>[0]; counts: Map<string, GfAttendance>; canCount: boolean;
 }) {
   const ids = new Set(areas.map((a) => a.id));
   const classes = classesBetween(data, week, addDays(week, 6)).filter((c) => ids.has(c.areaId));
@@ -120,6 +124,7 @@ function WeekView({ data, areas, week, now, q, selected, back, weeksAhead, user 
   const held = classes.filter((c) => !c.cancelled);
   const subs = held.filter((c) => c.regularId !== undefined && !c.extra).length;
   const open = held.filter((c) => !c.instructorId).length;
+  const people = held.reduce((n, c) => n + (counts.get(c.key)?.count ?? 0), 0);
   const lastWeek = weekStart(addDays(now, weeksAhead * 7 - 1));
 
   return (
@@ -134,6 +139,7 @@ function WeekView({ data, areas, week, now, q, selected, back, weeksAhead, user 
           <span><b>{held.length}</b> classes</span>
           <span><b>{subs}</b> {subs === 1 ? "sub" : "subs"}</span>
           <span><b>{classes.length - held.length}</b> cancelled</span>
+          {people > 0 && <span><b>{people.toLocaleString("en-US")}</b> people</span>}
           {open > 0 && <span className="hot"><b>{open}</b> without an instructor</span>}
         </div>
       </div>
@@ -157,6 +163,7 @@ function WeekView({ data, areas, week, now, q, selected, back, weeksAhead, user 
                       {c.regularId !== undefined && !c.cancelled && !c.extra && <i className="gf-tag sub">Sub</i>}
                       {c.extra && <i className="gf-tag">Extra</i>}
                       {c.cancelled && <i className="gf-tag off">Cancelled</i>}
+                      {!c.cancelled && counts.get(c.key)?.count !== undefined && <span className="gf-n" title="People">{counts.get(c.key)!.count}</span>}
                     </span>
                   </Link>
                 ))}
@@ -164,25 +171,25 @@ function WeekView({ data, areas, week, now, q, selected, back, weeksAhead, user 
             );
           })}
         </div>
-        {sel && <ClassPanel c={sel} data={data} back={back} close={q({ c: undefined })} canEdit={canScheduleArea(user, sel.areaId)} q={q} />}
+        {sel && <ClassPanel c={sel} data={data} back={back} close={q({ c: undefined })} canEdit={canScheduleArea(user, sel.areaId)} q={q} count={counts.get(sel.key)?.count} canCount={canCount && sel.date <= now} />}
       </div>
     </>
   );
 }
 
-function ClassPanel({ c, data, back, close, canEdit, q }: { c: GfClass; data: GfData; back: string; close: string; canEdit: boolean; q: (o: Partial<SP>) => string }) {
+function ClassPanel({ c, data, back, close, canEdit, q, count, canCount }: { c: GfClass; data: GfData; back: string; close: string; canEdit: boolean; count?: number; canCount: boolean; q: (o: Partial<SP>) => string }) {
   const type = data.types.find((t) => t.id === c.classTypeId);
   const area = data.areas.find((a) => a.id === c.areaId);
   const inst = data.instructors.find((i) => i.id === c.instructorId);
   const regular = data.instructors.find((i) => i.id === c.regularId);
   const panelBack = `${back}${back.includes("?") ? "&" : "?"}c=${encodeURIComponent(c.key)}`;
   return (
-    <aside className="card gf-panel" aria-label="Class">
+    <aside key={c.key} className="card gf-panel" aria-label="Class">
       <div className="gf-panel-head">
         <div>
           <div className="small muted">{area?.name} · {fmtDay(c.date, { weekday: "long", month: "short", day: "numeric" })}</div>
           <h2>{type?.name ?? "Class"}</h2>
-          <div className="muted">{fmtTime(c.time)} · {c.minutes} min</div>
+          <div className="muted">{fmtTime(c.time)}{c.minutes ? ` · ${c.minutes} min` : ""}</div>
         </div>
         <Link href={close} className="btn ghost small" aria-label="Close" scroll={false}>✕</Link>
       </div>
@@ -190,8 +197,11 @@ function ClassPanel({ c, data, back, close, canEdit, q }: { c: GfClass; data: Gf
         <div><dt>Teaching</dt><dd>{inst?.name ?? <span className="warn-text">Nobody yet</span>}</dd></div>
         {regular && <div><dt>Regular</dt><dd>{regular.name}</dd></div>}
         {c.cancelled && <div><dt>Status</dt><dd><span className="pill bad">Cancelled</span></dd></div>}
+        {!c.cancelled && (count !== undefined || canCount) && (
+          <div><dt>People</dt><dd>{count ?? <span className="muted">Not entered</span>}{canCount && <> · <Link href={`/gf/attendance?date=${c.date}#c-${c.key}`}>Attendance</Link></>}</dd></div>
+        )}
         {c.note && <div><dt>Note</dt><dd>{c.note}</dd></div>}
-        {c.change && <div><dt>Changed</dt><dd className="small muted">by {c.change.updatedBy}, {fmtDay(c.change.updatedAt.slice(0, 10), { month: "short", day: "numeric" })}</dd></div>}
+        {c.change && <div><dt>Changed</dt><dd className="small muted">by {c.change.updatedBy}, {fmtDay(dayOf(c.change.updatedAt), { month: "short", day: "numeric" })}</dd></div>}
       </dl>
       {canEdit ? (
         <form action={changeClass} className="gf-panel-form">
@@ -199,6 +209,12 @@ function ClassPanel({ c, data, back, close, canEdit, q }: { c: GfClass; data: Gf
           <input type="hidden" name="date" value={c.date} />
           {c.slotId && <input type="hidden" name="slotId" value={c.slotId} />}
           {c.change && <input type="hidden" name="changeId" value={c.change.id} />}
+          {area && (
+            <div className="field">
+              <label htmlFor="gf-type">Class this day</label>
+              <ClassTypeSelect id="gf-type" areas={[area]} value={c.classTypeId} />
+            </div>
+          )}
           <div className="field">
             <label htmlFor="gf-inst">Who teaches it this day</label>
             <InstructorSelect id="gf-inst" areaId={c.areaId} value={c.instructorId} />
@@ -240,7 +256,7 @@ function ExtraForm({ data, areas, back, date }: { data: GfData; areas: GfArea[];
       <div className="form-grid">
         <div className="field"><label htmlFor="x-date">Date</label><input id="x-date" name="date" type="date" defaultValue={date} required /></div>
         <div className="field"><label htmlFor="x-time">Time</label><input id="x-time" name="time" type="time" required /></div>
-        <div className="field"><label htmlFor="x-min">Minutes</label><input id="x-min" name="minutes" type="number" min={15} max={240} step={5} defaultValue={60} /></div>
+        <div className="field"><label htmlFor="x-min">Minutes</label><input id="x-min" name="minutes" type="number" min={15} max={240} step={5} placeholder="Optional" /></div>
       </div>
       <div className="field">
         <label htmlFor="x-inst">Instructor</label>
@@ -273,7 +289,7 @@ function SlotForm({ areas, back, slot, now }: { areas: GfArea[]; back: string; s
           </select>
         </div>
         <div className="field"><label htmlFor={`s-time-${k}`}>Time</label><input id={`s-time-${k}`} name="time" type="time" defaultValue={slot?.time} required /></div>
-        <div className="field"><label htmlFor={`s-min-${k}`}>Minutes</label><input id={`s-min-${k}`} name="minutes" type="number" min={15} max={240} step={5} defaultValue={slot?.minutes ?? 60} /></div>
+        <div className="field"><label htmlFor={`s-min-${k}`}>Minutes</label><input id={`s-min-${k}`} name="minutes" type="number" min={15} max={240} step={5} defaultValue={slot?.minutes} placeholder="Optional" /></div>
       </div>
       <div className="field">
         <label htmlFor={`s-inst-${k}`}>Instructor</label>

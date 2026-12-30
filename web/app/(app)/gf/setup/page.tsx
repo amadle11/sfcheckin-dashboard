@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { requirePage } from "@/lib/access";
 import { getSettings } from "@/lib/settings";
-import { loadGf } from "@/lib/gf";
+import { dayOf, loadGf } from "@/lib/gf";
 import { gfFirstDates, SHEET_START } from "@/lib/groupFitness";
 import { addDays, fmtDay, today } from "@/lib/timeOff";
 import type { GfArea, GfClassType, GfInstructor } from "@/lib/types";
 import PendingButton from "@/components/PendingButton";
-import { runImport, saveArea, saveClassType, saveGfSettings, saveInstructor } from "../actions";
+import { runImport, runLogImport, saveArea, saveClassType, saveGfSettings, saveInstructor } from "../actions";
 
 export const metadata = { title: "Group Fitness setup · Signature Fitness" };
 
@@ -50,13 +50,21 @@ export default async function GfSetupPage({ searchParams }: { searchParams: Prom
       {tab === "import" && (
         <div className="grid-2 gf-sheets">
           <div className="card">
-            <h2>Copy from the sheets</h2>
+            <h2>Copy the weekly template</h2>
             <p className="muted small">
               Reads the Studio, CrossFit and Yoga template tabs and the pay rates. Instructors and classes are matched by name, so running it again
-              adds what&apos;s new without doubles. The weekly template is replaced from today; past weeks keep what ran.
+              adds what&apos;s new without doubles. From today the week matches the sheet, so a template change made only here is undone.
             </p>
-            {gf.importResult && <p className="small"><b>Last copy:</b> {gf.importResult} {gf.importedAt && <span className="muted">({fmtDay(gf.importedAt.slice(0, 10), { month: "short", day: "numeric" })})</span>}</p>}
+            {gf.importResult && <p className="small"><b>Last copy:</b> {gf.importResult} {gf.importedAt && <span className="muted">({fmtDay(dayOf(gf.importedAt), { month: "short", day: "numeric" })})</span>}</p>}
             <form action={runImport}><PendingButton className="btn primary" pending="Copying… about 20 seconds">{empty ? "Copy from sheets" : "Copy again"}</PendingButton></form>
+          </div>
+          <div className="card">
+            <h2>Copy the class log</h2>
+            <p className="muted small">
+              Reads each day&apos;s subs, cancellations, extra classes and headcounts, the CrossFit sign-ins and who still has to be charged. Anything entered here is kept.
+            </p>
+            {gf.logResult && <p className="small"><b>Last copy:</b> {gf.logResult} {gf.logImportedAt && <span className="muted">({fmtDay(dayOf(gf.logImportedAt), { month: "short", day: "numeric" })})</span>}</p>}
+            {empty ? <p className="small muted">Copy the weekly template first.</p> : <form action={runLogImport}><PendingButton className="btn primary" pending="Copying… about 20 seconds">{gf.logResult ? "Copy again" : "Copy class log"}</PendingButton></form>}
           </div>
           <form action={saveGfSettings} className="card">
             <h2>Settings</h2>
@@ -236,6 +244,7 @@ function Areas({ areas }: { areas: GfArea[] }) {
         <form key={a.id} action={saveArea} className="row">
           <input type="hidden" name="id" value={a.id} />
           <input type="text" name="name" defaultValue={a.name} required maxLength={40} aria-label="Area name" />
+          <label className="inline small"><input type="checkbox" name="signIn" defaultChecked={a.signIn} /> Name sign-in</label>
           <label className="inline small"><input type="checkbox" name="active" value="off" defaultChecked={!a.active} /> Hidden</label>
           <button className="btn small" type="submit">Save</button>
         </form>

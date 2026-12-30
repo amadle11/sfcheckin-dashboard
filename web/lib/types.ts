@@ -211,6 +211,8 @@ export interface GfSettings {
   weeksAhead: number; // how far ahead the schedule and My classes show
   importedAt?: string;
   importResult?: string;
+  logImportedAt?: string; // the class log: subs, cancellations, headcounts, sign-ins
+  logResult?: string;
 }
 
 export const DEFAULT_GF_SETTINGS: GfSettings = {
@@ -225,6 +227,8 @@ export interface GfArea {
   name: string;
   order: number;
   active: boolean;
+  /** Members sign in by name here (CrossFit), instead of only a headcount. */
+  signIn?: boolean;
 }
 
 export interface GfClassType {
@@ -259,7 +263,7 @@ export interface GfSlot {
   areaId: string;
   weekday: number; // 0 = Sunday … 6 = Saturday
   time: string; // HH:MM, 24h, gym time
-  minutes: number;
+  minutes?: number; // missing when nobody has said how long it is
   classTypeId: string;
   instructorId?: string;
   from: string; // YYYY-MM-DD, first week it runs
@@ -277,10 +281,42 @@ export interface GfClassChange {
   areaId: string;
   classTypeId: string;
   time: string;
-  minutes: number;
+  minutes?: number;
   instructorId?: string;
+  /** Who was on the schedule that day, when the sheet's log says so. Otherwise the template's instructor. */
+  regularId?: string;
   cancelled: boolean;
   note?: string;
+  /** Copied from the sheets. Gone once someone changes it here, so a later copy leaves it alone. */
+  source?: "sheet";
   updatedBy: string; // display name
+  updatedAt: string;
+}
+
+/** Someone on a class's sign-in list. */
+export interface GfPerson {
+  id: string;
+  name: string;
+  /** Not a regular member: owes for the class, paid for it, is trying it, or someone has to look into it. */
+  flag?: "charge" | "paid" | "prospect" | "check";
+  note?: string;
+  /** Charge or check that's been dealt with. */
+  settled?: { by: string; at: string };
+}
+
+/** Who came to one class on one day. The id is the class's key, like GfClassChange. */
+export interface GfAttendance {
+  id: string;
+  date: string; // YYYY-MM-DD
+  areaId: string;
+  classTypeId: string;
+  time: string;
+  /** The headcount. Missing until someone enters it or closes the sign-in. */
+  count?: number;
+  people: GfPerson[];
+  closed?: boolean; // the sign-in is finished
+  open?: boolean; // someone on it still has to be charged or checked
+  source?: "sheet";
+  updatedBy: string;
   updatedAt: string;
 }
