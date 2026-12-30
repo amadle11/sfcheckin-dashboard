@@ -16,6 +16,8 @@ const clear = () => {
  * so one follows each press a few times. The gaps double so a slow phone can finish drawing.
  */
 const NUDGES = [250, 500, 1000, 2000, 4000, 8000];
+/** A save can take a while on the server (copying a sheet, about 20 seconds), so these go on longer. */
+const SAVE_NUDGES = [...NUDGES, 12000, 16000, 20000, 25000, 30000, 40000, 60000];
 
 /**
  * Tabs answer the first press. The tab you press lights up and the old content dims right away,
@@ -31,7 +33,6 @@ export default function TabFeedback() {
 
   useEffect(() => {
     clear();
-    nudges.current.forEach(clearTimeout);
   }, [path, search]);
 
   useEffect(() => {
@@ -51,8 +52,13 @@ export default function TabFeedback() {
       clearTimeout(timer);
       timer = setTimeout(clear, GIVE_UP);
     };
+    const save = () => {
+      nudges.current.forEach(clearTimeout);
+      nudges.current = SAVE_NUDGES.map((ms) => setTimeout(() => nudge((n) => n + 1), ms));
+    };
     document.addEventListener("click", press, true);
-    return () => { clearTimeout(timer); nudges.current.forEach(clearTimeout); document.removeEventListener("click", press, true); };
+    document.addEventListener("submit", save, true);
+    return () => { clearTimeout(timer); nudges.current.forEach(clearTimeout); document.removeEventListener("click", press, true); document.removeEventListener("submit", save, true); };
   }, []);
 
   return null;

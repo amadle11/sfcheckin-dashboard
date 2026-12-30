@@ -18,6 +18,7 @@ export type PageKey =
   // Group Fitness
   | "gf-classes"
   | "gf-schedule"
+  | "gf-attendance"
   | "gf-setup"
   // Admin
   | "admin"
@@ -81,6 +82,7 @@ export const PAGES: Page[] = [
 
   { key: "gf-classes", label: "My classes", href: "/gf", section: "groupfit", grants: "Their own classes and subs" },
   { key: "gf-schedule", label: "Schedule", href: "/gf/schedule", section: "groupfit", grants: "Weekly template, subs and cancellations for their areas" },
+  { key: "gf-attendance", label: "Attendance", href: "/gf/attendance", section: "groupfit", grants: "Headcounts, class sign-in and who still has to be charged" },
   { key: "gf-setup", label: "Setup", href: "/gf/setup", section: "groupfit", adminOnly: true },
 
   { key: "admin", label: "People", href: "/admin", section: "admin", adminOnly: true },
@@ -103,7 +105,7 @@ export type Role = "admin" | "executive" | "manager" | "coordinator" | "staff" |
 export const ROLES: { key: Role; label: string; pages: PageKey[] | "all" }[] = [
   { key: "floor", label: "Floor staff", pages: ["time-off"] },
   { key: "instructor", label: "Instructor", pages: ["gf-classes"] },
-  { key: "coordinator", label: "GF coordinator", pages: ["gf-classes", "gf-schedule", "group-fitness"] },
+  { key: "coordinator", label: "GF coordinator", pages: ["gf-classes", "gf-schedule", "gf-attendance", "group-fitness"] },
   { key: "staff", label: "Staff", pages: [] },
   { key: "manager", label: "Manager", pages: ["dashboard", "projects", "athletics", "time-off-manage", "time-off"] },
   { key: "executive", label: "Executive", pages: ["dashboard", "projects", "checkin", "athletics", "time-off-manage", "time-off"] },
